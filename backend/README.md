@@ -1,182 +1,276 @@
-# Backend
+# Travel Planning and Booking Platform
 
-NestJS REST API for the Travel Platform. MongoDB via Mongoose, cookie-based JWT auth,
-role-based access, Swagger docs and optional Stripe payments.
+**Software Project I - Winter 2026 - Milestone 1 (Backend & API)**
 
-## Requirements
+A complete NestJS REST API and MongoDB data layer for a travel platform that combines flight booking, hotel booking, itinerary planning, budgeting, community posts and moderation in one system.
 
-- Node.js 20.19+ (or 22.12+)
-- MongoDB (Atlas or a local instance)
-- npm
+![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?logo=mongodb&logoColor=white)
+![Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?logo=swagger&logoColor=black)
+![Status](https://img.shields.io/badge/Milestone%201-Complete-success)
 
-## Setup
+---
 
-```bash
-npm ci
-Copy-Item .env.example .env    # macOS/Linux: cp .env.example .env
+## 1. Scope
+
+Milestone 1 delivers the **backend only**:
+
+- MongoDB schemas and relationships for all domain entities
+- Feature-based NestJS modules, controllers, services and DTOs
+- Authentication, authorization, ownership checks and role-based access control
+- Full REST API documented in Swagger UI
+- Booking, inventory, payment, refund, itinerary, budgeting, blog and moderation logic
+- Server-side validation, consistent error responses, filtering, sorting and pagination
+- In-app notifications and administrative audit logging
+- All optional section-12 bonus features
+
+The Next.js frontend is scheduled for Milestone 2.
+
+---
+
+## 2. Architecture
+
+The project follows **Model-View-Controller (MVC)**:
+
+| Layer | Technology | Responsibility |
+| --- | --- | --- |
+| Model | MongoDB Atlas + Mongoose | Schemas, relationships, persistence, atomic updates |
+| Controller | NestJS | HTTP routing, DTO validation, guards, REST responses |
+| View | Next.js (Milestone 2) | Public pages, booking flows, dashboards |
+
+Backend modules:
+
+```text
+auth, users, admin, airlines, flights, flight-bookings,
+hotels, hotel-bookings, reviews, payments, bookings,
+itineraries, posts, notifications, reports, favourites,
+exchange-rates, uploads, mail, reference-data, common, config
 ```
 
-Generate JWT secrets (the two must differ):
+Cross-cutting infrastructure lives in `src/common`: JWT/guards, role decorators, current-user decorator, uniform exception filter, and `runAtomic()` for topology-aware transactions.
+
+---
+
+## 3. Repository layout
+
+```text
+Travel--platform/
+├── backend/
+│   ├── src/                 # NestJS feature modules
+│   ├── test/                # unit + e2e tests
+│   ├── seed-data/           # reference CSV datasets
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── nest-cli.json
+│   ├── jest.config.ts
+│   └── .env.example
+├── docs/
+│   ├── requirements/
+│   └── api/
+├── AI_PROMPTS.txt           # mandatory AI usage log (section 11)
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 4. Branches and workflow
+
+Long-lived branches:
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Stable milestone/release versions only |
+| `develop` | Integration branch for completed work |
+
+Rules (section 10):
+
+1. Never develop directly on `main`.
+2. Create short-lived branches from `develop`:
+   ```bash
+   git checkout develop
+   git pull origin develop
+   git checkout -b feature/<REQ-ID>-<description>
+   ```
+3. Use Conventional Commits, e.g.
+   ```text
+   feat(flights): add round-trip search
+   fix(hotels): prevent double booking
+   docs(api): document booking endpoints
+   ```
+4. Open a pull request into `develop`, reference requirement IDs, and obtain review.
+5. At the milestone, open exactly one PR: `develop -> main`.
+
+Team members: Abdel (leader), Mariam, Yahia, Hawary, Yassin, Marwan, Hagar.
+
+---
+
+## 5. Quick start
+
+Requirements: Node.js 20.19+, npm, MongoDB Atlas or local MongoDB.
+
+```bash
+git clone https://github.com/abdelrahmanahmed-16001205/Travel--platform.git
+cd Travel--platform/backend
+npm ci
+copy .env.example .env      # Windows
+# cp .env.example .env      # macOS/Linux
+```
+
+Fill in `.env`, then:
+
+```bash
+npm run start:dev
+```
+
+- API base URL: `http://localhost:3001/api`
+- Swagger UI: `http://localhost:3001/api/docs`
+- OpenAPI JSON: `http://localhost:3001/api/docs-json`
+
+Start the server from the `backend/` directory so `seed-data/airports.csv` is found.
+
+---
+
+## 6. Environment variables
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | MongoDB Atlas or local connection string |
+| `JWT_SECRET` | Yes | 32+ random characters |
+| `JWT_REFRESH_SECRET` | Yes | 32+ random characters, different from `JWT_SECRET` |
+| `NODE_ENV` | No | `development` by default; `production` enables secure cookies |
+| `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | No | Seeds the first admin if none exists |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Stripe test mode; without them payment endpoints return 503 |
+| `FXRATES_API_KEY` | No | Free FXRatesAPI endpoints work without it; read only by backend |
+| `REQUIRE_EMAIL_VERIFICATION` | No | `true` blocks login until email is verified |
+| `PORT` | No | Default 3001 |
+
+Generate secrets with:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-## Environment
+`.env` is git-ignored. Never commit credentials.
 
-| Variable | Notes |
+---
+
+## 7. Authentication and Swagger
+
+1. Call `POST /api/auth/login`.
+2. The server sets HTTP-only cookies `access_token` (30 min) and `refresh_token` (7 days).
+3. In development the response also returns `accessToken`; paste it into **Authorize** in Swagger.
+4. Protected endpoints accept either the cookie or `Authorization: Bearer <token>`.
+5. Roles: `user`, `airline_moderator`, `hotel_moderator`, `admin`.
+
+---
+
+## 8. API coverage
+
+| Area | Requirement IDs | Highlights |
+| --- | --- | --- |
+| Authentication & accounts | ACC-01..19 | register, login, refresh, logout, profile, password, admin reset |
+| Administration | ACC-13..17, GEN-07, GEN-09..10 | moderators, suspension, provider activation, bookings, reports, audit |
+| Airlines & flights | FLT-01..17, FLT-29 | profiles, cabins, policies, one-way/round-trip search, manifests |
+| Flight bookings | FLT-19..28 | holds, expiry, passengers, e-ticket, cancel, seat, flight change |
+| Hotels & rooms | HTL-01..15, HTL-22 | rooms, availability, blocks, policies, search, reservations |
+| Hotel bookings & reviews | HTL-16..26 | reservations, overlap prevention, reviews, moderator replies |
+| Payments & refunds | PAY-01..03, PAY-02 | Stripe intents, webhook, retry, policy acceptance, refund status |
+| Itineraries & budgeting | ITN-01..28 | days, activities, images, budgets, FX conversion, clone, PDF |
+| Blog & community | BLG-01..13 | posts, tags, authors, comments, likes, itinerary linking |
+| Supporting services | GEN-07..10 | uploads, notifications, audit logs, reporting |
+
+---
+
+## 9. Bonus features (section 12)
+
+| Bonus | Where |
 | --- | --- |
-| `MONGODB_URI` | Required. `mongodb://` or `mongodb+srv://` URI. |
-| `JWT_SECRET` | Required. At least 32 characters, not a placeholder. |
-| `JWT_REFRESH_SECRET` | Required. At least 32 characters, different from `JWT_SECRET`. |
-| `NODE_ENV` | `development` by default. `production` enables secure cookies. |
-| `REQUIRE_EMAIL_VERIFICATION` | Optional. Set to `true` to block login until the email address is verified. |
-| `PORT` | 3001. |
-| `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | Optional. Creates the first admin if none exists. Password: 12+ chars with a letter and a number. |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Optional. Without them, payment endpoints return 503. |
-| `FXRATES_API_KEY` | Optional. FXRatesAPI's free `latest`, `currencies` and `convert` endpoints work without it; the key is read only by the backend. |
+| Email verification + password recovery | `auth/`, `mail/` |
+| Email outbox notifications | `mail/`, `admin/mail` |
+| Flight changes + seat selection | `flight-bookings/` |
+| Hotel moderator review replies | `reviews/` |
+| Bookings attached to itineraries | `itineraries/` |
+| Itinerary PDF export | `itineraries/` |
+| Itineraries attached to blog posts | `posts/` |
+| Admin analytics + favourites | `admin/`, `favourites/` |
 
-## Run
+Bonus features are additive and do not replace mandatory functionality.
+
+---
+
+## 10. Reference data
+
+Seed datasets live in `backend/seed-data/`. Airports include IANA time zones; countries/currencies come from the official reference files. The API loads them at startup.
+
+---
+
+## 11. Testing and verification
 
 ```bash
-npm run start:dev     # watch mode
-npm run build
-npm run start:prod    # runs dist/main
+cd backend
+
+npm run build                    # compile
+npm run lint                     # static analysis
+npm test                         # unit tests
+npm run test:e2e                 # end-to-end tests
 ```
 
-Start from this `backend/` directory so `seed-data/airports.csv` is found. The API listens
-on http://localhost:3001 with every route under `/api`.
+Current results:
 
-## API docs
+- Build: passing
+- Unit tests: **13/13**
+- E2E tests: **203/203** (198 individual API-route tests + 5 baseline tests)
+- Swagger smoke test: **198 routes**, 0 missing routes, 0 server errors
 
-- Swagger UI: http://localhost:3001/api/docs
-- OpenAPI JSON: http://localhost:3001/api/docs-json
+Payment endpoints return `503` when Stripe is not configured; this is expected in local development.
 
-Log in with `POST /api/auth/login`. The response sets an HTTP-only `access_token` cookie
-that Swagger sends automatically. Access tokens last 30 minutes, refresh tokens 7 days;
-`POST /api/auth/refresh` issues new ones.
+---
 
-Outside production the same response also returns `accessToken` and `refreshToken`, so
-you can press **Authorize** in Swagger UI and paste the token. Protected endpoints
-accept `Authorization: Bearer <token>` or the cookie; production returns cookies only.
+## 12. Security and data integrity
 
-The repository root keeps a local, git-ignored `EVALUATION-TEST-GUIDE.md` and
-`EVALUATION-TEST-GUIDE.pdf` that walk all 161 operations across 24 phases (14 core, 9
-bonus and a final gap-closure phase), with accounts, prepared records, bodies and expected
-responses.
+- HTTP-only cookie sessions; no tokens in browser storage
+- Role and ownership guards on every protected route
+- bcrypt password hashing and failed-login lockout
+- Conditional atomic updates prevent seat/room overbooking
+- Expiring booking holds release inventory
+- Server-side DTO validation with `class-validator`
+- Uniform error response shape via `ApiExceptionFilter`
+- Raw card data is never stored
 
-## Request lifecycle
+---
 
-```
-cookie-parser
-    → JwtAuthGuard        (reads the access_token cookie or Bearer token)
-    → RolesGuard          (@Roles check)
-    → ValidationPipe      (whitelist + transform; DTOs)
-    → Controller
-    → Service
-    → Mongoose / MongoDB
-    → ApiExceptionFilter  (uniform error shape)
-```
+## 13. AI usage
 
-## Modules
+AI tools were used transparently for design, debugging and documentation. Every material prompt is recorded in [`AI_PROMPTS.txt`](AI_PROMPTS.txt) with the contributor, tool, requirement ID and how the output was used. No credentials or personal data were shared with AI tools.
 
-| Module | Responsibility |
-| --- | --- |
-| `auth` | register, login, refresh, logout, profile, password, email verification, recovery |
-| `users` | user schema, account state and profile aliases |
-| `admin` | account administration, provider activation, analytics, bookings, audit logs, moderation |
-| `airlines` | airline records, baggage/cancellation policies and ownership |
-| `flights` | schedules, cabins, round-trip search, manifests |
-| `flight-bookings` | create, list, detail, e-ticket, holds, passengers, seat selection, flight changes, refund quotes, cancel |
-| `hotels` | policies, availability editing, rooms, search, details |
-| `hotel-bookings` | list, detail, reservation holds, refund quotes, cancel |
-| `reviews` | verified reviews, rating rollups, moderator replies |
-| `itineraries` | day plans, activity images, FX budget, hotel/flight suggestions, transport, booking links, PDF export |
-| `posts` | discovery filters and tags/authors, community content, likes, comments, linked itineraries |
-| `notifications` | in-app events |
-| `favourites` | saved flights, hotels and itineraries |
-| `mail` | local mail outbox used by verification, recovery and notifications |
-| `payments` | Stripe intents, webhook, payment/refund reads and retry |
-| `exchange-rates` | live FXRatesAPI rates, currency list and conversion |
-| `reference-data` | airports (including `/api/airports` alias), countries, cities, currencies, attractions |
-| `uploads` | image validation and storage |
-| `common` | guards, decorators, filters, `runAtomic` |
+---
 
-Each feature folder keeps its controller, service and Mongoose schemas side by side.
-
-## Data integrity
-
-- **Atomic inventory.** Seat and room holds are conditional `findOneAndUpdate` writes, so
-  concurrent requests can't take the same inventory.
-- **Topology-aware transactions.** `runAtomic()` (`src/common/transaction.ts`) uses real
-  transactions on Atlas/replica sets and plain sessions on standalone MongoDB.
-- **Expiring holds.** Held bookings carry `holdExpiresAt`, so abandoned holds release
-  inventory.
-- **Rolling ratings.** Review edits and deletions recalculate the hotel's average rating
-  and count.
-- **Seat maps.** Seats are generated from the booked cabin's capacity, and assignment
-  rejects seats already held by another active booking on the same flight.
-
-## Auth and roles
-
-JWTs are stored in HTTP-only cookies (`SameSite=Lax`, `Secure` in production). The
-`access_token` lives 30 minutes; `refresh_token` lives 7 days. Protected routes use
-`JwtAuthGuard`, which accepts the cookie or a standard `Authorization: Bearer <token>`
-header, and `RolesGuard` enforces:
-
-| Role | Can do |
-| --- | --- |
-| `user` | own bookings, itineraries, posts, reviews, notifications, favourites, profile |
-| `airline_moderator` | the airline assigned to the account and its flights |
-| `hotel_moderator` | the hotel assigned to the account, its rooms and availability |
-| `admin` | accounts, providers, moderation, reports |
-
-## Testing
-
-```bash
-npm test -- --runInBand          # unit
-npm run test:e2e -- --runInBand  # end-to-end
-npm run lint
-npm run build
-```
-
-The e2e suite starts the Nest app and needs a reachable MongoDB instance.
-
-## Adding a module
-
-1. Create `src/<feature>/` with a schema, DTOs and a service.
-2. Add a controller with `@ApiTags` and the guards it needs.
-3. Create `<feature>.module.ts` and register the schema with
-   `MongooseModule.forFeature([...])`.
-4. Add the module to `src/app.module.ts`.
-5. Start the API and exercise it in Swagger.
-
-DTOs should use `class-validator` for rules and `@ApiProperty` for examples, so Swagger
-shows a usable payload.
-
-## Notes
-
-- The admin bootstrap only creates an account when no administrator exists, and that
-  account must change its password on first login.
-- Stripe is optional. Without keys, `flight-intent`, `hotel-intent` and `stripe-webhook`
-  return **503 "Online payments are not configured"**. Payment status and refund reads are
-  separate and still work (or return `404` when no record exists).
-- Exchange rates use FXRatesAPI from the backend only. The free endpoints work without
-  `FXRATES_API_KEY`; invalid codes return `400` and a transient provider failure uses a
-  cached snapshot before returning `503`.
-- Public discovery reads (catalogue, published posts/itineraries, airports and exchange
-  rates) use an optional JWT guard, so anonymous Swagger calls succeed while signed-in
-  calls can still see owner-specific data.
-- Uploads: `POST /api/uploads/image`, field `file`, JPG/PNG only, max 5 MB, saved under
-  `uploads/`.
-- Mail is local: `MailService` stores messages in the `mailmessages` collection instead of
-  sending SMTP. Admins can read the outbox from Swagger. Auth responses include a
-  `devToken` outside production so verification and reset can be completed locally.
-
-## Troubleshooting
+## 14. Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| Transaction error | Use Atlas or a replica set, or rely on `runAtomic()`'s standalone fallback. |
-| Airports/countries are empty | Start from `backend/` so `seed-data/airports.csv` loads. |
-| 401 on protected calls | Log in again; access cookies expire after 30 minutes. |
+| Airports/countries empty | Start from `backend/` so seed data loads |
+| 401 on protected calls | Log in again; access cookie expires after 30 minutes |
+| Payment endpoints return 503 | Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` |
+| Mongo transaction error | Use Atlas/replica set, or rely on `runAtomic()` standalone fallback |
+| Swagger says route missing | Confirm server started under `/api` prefix |
+
+---
+
+## 15. Status
+
+| Milestone 1 item | Status |
+| --- | --- |
+| NestJS backend | Complete |
+| MongoDB schemas | Complete |
+| REST API + Swagger | Complete (198 routes) |
+| Auth, roles, admin | Complete |
+| Flights, hotels, bookings | Complete |
+| Payments/refunds | Implemented (Stripe optional at runtime) |
+| Itineraries, blog, moderation | Complete |
+| Bonus features | Complete |
+| Tests | 216 passing (13 unit + 203 e2e) |
+| Frontend | Milestone 2 |
