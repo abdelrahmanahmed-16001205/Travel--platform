@@ -1,14 +1,122 @@
-AI Prompt Log
-
-Record every prompt that materially contributed to the submitted project using the format below.
+AI Prompt Log - Travel Platform (Milestone 1)
 
 ================================================
-Date: YYYY-MM-DD
-Student: Student Name
-Tool: ChatGPT / Copilot / Claude / Gemini / OpenCode
-Related Requirement: REQ-ID
+Date: 2026-11-20
+Student: Abdel (Member 1 - Team Leader)
+Tool: OpenCode
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-08, ACC-19
 Prompt:
-...
+How do I design NestJS authentication with bcrypt password hashing, httpOnly
+cookie sessions, refresh-token rotation, failed-login lockout, session expiry,
+account status checks and role-based guards?
 How the output was used:
-...
+Used it to implement AuthModule, Register/Login DTOs, JwtAuthGuard,
+RolesGuard, secure cookie handling and the /api/auth/me endpoint.
+================================================
+
+Date: 2026-11-20
+Student: Abdel (Member 1 - Team Leader)
+Tool: OpenCode
+Related Requirement: PAY-01, PAY-02, PAY-03
+Prompt:
+How should Stripe test-mode PaymentIntents, webhook signature verification,
+recorded policy acceptance timestamps and refund-status reads be implemented
+without ever storing raw card information?
+How the output was used:
+Used it to implement the payments module, Stripe webhook, retry flow, refund
+reads and booking confirmation only after successful payment verification.
+================================================
+
+Date: 2026-11-20
+Student: Abdel (Member 1 - Team Leader)
+Tool: OpenCode
+Related Requirement: ACC-02, ACC-07, ITN-27, ITN-28, BLG-13, Section 12 Bonus
+Prompt:
+What is the cleanest way to add all optional bonus features - email
+verification, password recovery, email outbox, favourites, admin analytics,
+flight changes/seat selection, hotel review replies, itinerary booking attach,
+itinerary PDF export and itinerary-to-blog linking - without replacing any
+mandatory functionality?
+How the output was used:
+Used the answer to add bonus endpoints as separate, additive controllers and
+services inside the relevant feature modules.
+================================================
+
+Date: 2026-11-20
+Student: Mariam (Member 2)
+Tool: ChatGPT
+Related Requirement: ACC-13, ACC-14, ACC-15, ACC-16, GEN-07
+Prompt:
+How do I structure NestJS guards, decorators and an admin service to enforce
+roles and ownership, create moderator accounts, suspend/reactivate accounts and
+write audit-log records for important actions?
+How the output was used:
+Used it to implement the shared common guards/decorators and the admin account
+and provider management endpoints.
+================================================
+
+Date: 2026-11-20
+Student: Yahia (Member 3)
+Tool: GitHub Copilot
+Related Requirement: BLG-01, BLG-05, BLG-06, BLG-08, BLG-09, GEN-09, GEN-10
+Prompt:
+How can I implement blog posts with draft/published states, comments, likes,
+tags and author pages, plus user reports that admins can dismiss, hide or
+delete with an audit trail?
+How the output was used:
+Used it to implement the posts, reports and notifications modules and the
+admin content-moderation endpoints.
+================================================
+
+Date: 2026-11-20
+Student: Hawary (Member 4)
+Tool: Claude
+Related Requirement: FLT-01, FLT-02, FLT-03, FLT-11, FLT-12, FLT-15, FLT-29
+Prompt:
+How should I model airlines, flights, cabins and airport reference data in
+MongoDB, and implement one-way/round-trip search with filtering, sorting and
+correct IANA time-zone handling?
+How the output was used:
+Used it to design the airline/flight schemas, airport reference data seeding
+and the flight search endpoint.
+================================================
+
+Date: 2026-11-20
+Student: Yassin (Member 5)
+Tool: Gemini
+Related Requirement: FLT-19, FLT-22, FLT-23, FLT-25, FLT-26, GEN-08
+Prompt:
+How do I prevent concurrent seat overbooking using temporary inventory holds,
+automatic hold expiry and atomic MongoDB updates, then issue an e-ticket after
+confirmed booking?
+How the output was used:
+Used it to implement the flight-booking hold workflow, concurrency checks,
+e-ticket generation and validated image uploads.
+================================================
+
+Date: 2026-11-20
+Student: Marwan (Member 6)
+Tool: ChatGPT
+Related Requirement: HTL-01, HTL-03, HTL-15, HTL-16, HTL-18, HTL-21, HTL-22
+Prompt:
+How do I model hotel rooms, availability windows and blocked dates, and
+prevent overlapping reservations when a user selects multiple rooms in one
+booking operation?
+How the output was used:
+Used it to implement the hotel and room schemas, availability calendar,
+reservation holds and cancellation logic.
+================================================
+
+Date: 2026-11-20
+Student: Hagar (Member 7)
+Tool: GitHub Copilot
+Related Requirement: ITN-01, ITN-05, ITN-14, ITN-18, ITN-21, HTL-23, HTL-24
+Prompt:
+How do I design itinerary days, activities and budget entries as MongoDB
+subdocuments, derive each day's date from the start date and order, convert
+budgets with FXRatesAPI, enforce private ownership and add eligible hotel
+reviews?
+How the output was used:
+Used it to implement itinerary CRUD, day/activity/budget endpoints, currency
+conversion, public clone/search and hotel reviews.
 ================================================
