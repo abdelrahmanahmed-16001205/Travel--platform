@@ -1,0 +1,14 @@
+AI Prompt Log
+
+Record every prompt that materially contributed to the submitted project using the format below.
+
+================================================
+Date: YYYY-MM-DD
+Student: Student Name
+Tool: ChatGPT / Copilot / Claude / Gemini / OpenCode
+Related Requirement: REQ-ID
+Prompt:
+...
+How the output was used:
+...
+================================================
