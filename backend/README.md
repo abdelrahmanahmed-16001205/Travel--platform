@@ -272,5 +272,5 @@ AI tools were used transparently for design, debugging and documentation. Every 
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Tests | 216 passing (13 unit + 203 e2e) |
+| Tests | 600  passing (397 unit + 203 e2e) |
 | Frontend | Milestone 2 |
