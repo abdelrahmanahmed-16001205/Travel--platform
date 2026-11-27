@@ -56,6 +56,15 @@ export class AuthService {
     return { message: 'A verification link has been sent to your email address', ...this.devToken(token) };
   }
 
+  async resendVerificationByEmail(email: string) {
+    const generic = { message: 'If that account exists and is unverified, a verification link has been sent.' };
+    if (!email?.trim()) throw new BadRequestException('Enter your email address');
+    const user = await this.users.findOne({ email: email.trim().toLowerCase(), status: 'active' });
+    if (!user || user.emailVerified !== false) return generic;
+    const token = await this.issueVerification(user);
+    return { ...generic, ...this.devToken(token) };
+  }
+
   async confirmEmail(token: string) {
     if (!token?.trim()) throw new BadRequestException('Enter the verification token from your email');
     const user = await this.users.findOne({
