@@ -105,6 +105,12 @@ export class AuthController {
     return this.auth.requestEmailVerification(user.userId);
   }
 
+  @Post('email/verify/resend')
+  @HttpCode(200)
+  resendEmailVerification(@Body() body: ForgotPasswordDto) {
+    return this.auth.resendVerificationByEmail(body.email);
+  }
+
   @Post('email/verify/confirm')
   @HttpCode(200)
   confirmEmail(@Body() body: VerifyEmailDto) {
