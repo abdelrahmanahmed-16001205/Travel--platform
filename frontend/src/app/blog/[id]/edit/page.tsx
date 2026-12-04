@@ -1,0 +1,1 @@
+import BlogEditorComplete from '@/components/BlogEditorComplete'; export default function EditBlogPage({ params }: { params: Promise<{id:string}> }) { return <BlogEditorComplete idPromise={params} />; }
