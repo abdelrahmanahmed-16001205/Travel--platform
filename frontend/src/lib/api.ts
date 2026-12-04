@@ -1,4 +1,5 @@
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const BASE = API_BASE;
 
 function toMessage(data: unknown): string {
   if (!data || typeof data !== 'object') return 'Something went wrong';
@@ -16,6 +17,14 @@ function toMessage(data: unknown): string {
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong';
+}
+
+/** Resolve a backend-relative asset path (for example an uploaded image). */
+export function assetUrl(path?: string | null): string {
+  if (!path) return '';
+  if (/^(https?:)?\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  if (path.startsWith('/uploads/')) return `${API_BASE.replace(/\/api\/?$/, '')}${path}`;
+  return path;
 }
 
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
