@@ -39,7 +39,7 @@ export default function HotelDetailPage() {
     if (!checkIn || !checkOut || checkOut <= checkIn) { setError('Choose a valid check-in and a check-out date after check-in.'); return; }
     if (new Date(`${checkIn}T00:00:00`) < new Date(new Date().toDateString())) { setError('Check-in cannot be in the past.'); return; }
     setSearching(true);
-    try { const result = await api<{ rooms: Room[] }>(`/hotels/${id}/rooms/available?${new URLSearchParams({ checkIn, checkOut, guests: '1' })}`); setRooms(result.rooms.filter((r) => r.available)); setChoices(Object.fromEntries(result.rooms.filter((r) => r.available).map((r) => [r.roomId ?? r._id ?? r.roomName, { selected: false, adults: Math.max(1, Number(guests) || 1), children: 0 }]))); if (!result.rooms.some((r) => r.available)) setSuccess('No rooms are available for these dates and guest count.'); }
+    try { const result = await api<{ rooms: Room[] }>(`/hotels/${id}/rooms/available?${new URLSearchParams({ checkIn, checkOut, guests: String(Math.max(1, Number(guests) || 1)) })}`); setRooms(result.rooms.filter((r) => r.available)); setChoices(Object.fromEntries(result.rooms.filter((r) => r.available).map((r) => [r.roomId ?? r._id ?? r.roomName, { selected: false, adults: Math.max(1, Number(guests) || 1), children: 0 }]))); if (!result.rooms.some((r) => r.available)) setSuccess('No rooms are available for these dates and guest count.'); }
     catch (e: unknown) { setError(errorMessage(e)); } finally { setSearching(false); }
   };
   const selected = useMemo(() => rooms.filter((r) => choices[r.roomId ?? r._id ?? '']?.selected), [rooms, choices]);

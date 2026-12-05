@@ -46,6 +46,7 @@ export class UsersService {
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
       emailVerified: user.emailVerified !== false,
+      assignedProviderId: user.assignedProviderId?.toString(),
       createdAt: (user as UserDocument & { createdAt?: Date }).createdAt,
     };
   }
