@@ -8,6 +8,8 @@ import Loading from '@/components/Loading';
 import ErrorBox from '@/components/ErrorBox';
 import EmptyState from '@/components/EmptyState';
 import HotelReviews from '@/components/HotelReviews';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import SuccessBox from '@/components/SuccessBox';
 
 type HotelRef = { _id?: string; name?: string; city?: string; country?: string } | string;
 
@@ -20,6 +22,7 @@ type HotelBooking = {
   total?: number;
   hotelId?: HotelRef;
   rooms?: { roomName?: string; adults?: number; children?: number }[];
+  paymentStatus?: string;
 };
 
 type MineResponse = {
@@ -38,7 +41,7 @@ function hotelNameOf(booking: HotelBooking): string {
   return typeof booking.hotelId === 'string' ? 'Hotel stay' : booking.hotelId.name ?? 'Hotel stay';
 }
 
-function BookingCard({ booking }: { booking: HotelBooking }) {
+function BookingCard({ booking, onCancel, onQuote, quote }: { booking: HotelBooking; onCancel: (booking: HotelBooking) => void; onQuote: (booking: HotelBooking) => void; quote?: string }) {
   const hotelId = hotelIdOf(booking);
   return (
     <li className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -74,6 +77,8 @@ function BookingCard({ booking }: { booking: HotelBooking }) {
           )}
         </div>
       </div>
+      {quote && <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">Refund quote: {quote}</p>}
+      {['Confirmed', 'Pending Payment'].includes(booking.status ?? '') && <div className="mt-3 flex flex-wrap gap-2"><button onClick={() => onQuote(booking)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Check refund quote</button><button onClick={() => onCancel(booking)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Cancel booking</button></div>}
       {booking.status === 'Completed' && hotelId && (
         <div className="mt-4 border-t border-slate-100 pt-4">
           <HotelReviews hotelId={hotelId} bookingId={booking._id} showList={false} compact />
@@ -87,6 +92,9 @@ function BookingsContent() {
   const [data, setData] = useState<MineResponse>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [confirmBooking, setConfirmBooking] = useState<HotelBooking | null>(null);
+  const [quotes, setQuotes] = useState<Record<string, string>>({});
 
   const load = async () => {
     try {
@@ -103,11 +111,15 @@ function BookingsContent() {
     void Promise.resolve().then(load);
   }, []);
 
+  const getQuote = async (booking: HotelBooking) => { try { const q = await api<{ refundAmount?: number; refundPercent?: number; message?: string }>(`/hotel-bookings/${booking._id}/refund-quote`); setQuotes((old) => ({ ...old, [booking._id]: q.refundAmount !== undefined ? `${formatMoney(q.refundAmount, 'USD')} (${q.refundPercent ?? 0}%)` : q.message ?? 'Quote received' })); } catch (e: unknown) { setError(errorMessage(e)); } };
+  const cancelBooking = async () => { if (!confirmBooking) return; try { await api(`/hotel-bookings/${confirmBooking._id}/cancel`, { method: 'POST', body: JSON.stringify({ confirm: true }) }); setSuccess('Your hotel booking has been cancelled.'); setConfirmBooking(null); await load(); } catch (e: unknown) { setError(errorMessage(e)); } };
   if (loading) return <Loading text="Loading hotel bookings..." />;
 
   const upcoming = data.upcoming ?? [];
   const past = data.past ?? [];
   const cancelled = data.cancelled ?? [];
+  const cancelledIds = new Set(cancelled.map((booking) => booking._id));
+  const visiblePast = past.filter((booking) => !cancelledIds.has(booking._id));
 
   return (
     <div className="animate-fade-in">
@@ -126,6 +138,8 @@ function BookingsContent() {
       </div>
 
       <ErrorBox message={error} />
+      <SuccessBox message={success} />
+      <ConfirmDialog open={!!confirmBooking} title="Cancel this hotel booking?" message="We will request cancellation and apply the hotel cancellation policy." onCancel={() => setConfirmBooking(null)} onConfirm={() => void cancelBooking()} />
 
       <section className="mt-4">
         <h2 className="text-lg font-semibold text-slate-900">Upcoming stays</h2>
@@ -136,7 +150,7 @@ function BookingsContent() {
         ) : (
           <ul className="mt-2 grid gap-4 lg:grid-cols-2">
             {upcoming.map((booking) => (
-              <BookingCard key={booking._id} booking={booking} />
+              <BookingCard key={booking._id} booking={booking} onCancel={setConfirmBooking} onQuote={getQuote} quote={quotes[booking._id]} />
             ))}
           </ul>
         )}
@@ -145,14 +159,14 @@ function BookingsContent() {
       <section className="mt-8">
         <h2 className="text-lg font-semibold text-slate-900">Past stays</h2>
         <p className="text-sm text-slate-500">Completed stays can be reviewed once.</p>
-        {past.length === 0 ? (
+        {visiblePast.length === 0 ? (
           <div className="mt-2">
             <EmptyState text="You have no past hotel bookings yet." />
           </div>
         ) : (
           <ul className="mt-2 grid gap-4">
-            {past.map((booking) => (
-              <BookingCard key={booking._id} booking={booking} />
+            {visiblePast.map((booking) => (
+              <BookingCard key={booking._id} booking={booking} onCancel={setConfirmBooking} onQuote={getQuote} quote={quotes[booking._id]} />
             ))}
           </ul>
         )}
@@ -163,7 +177,7 @@ function BookingsContent() {
           <h2 className="text-lg font-semibold text-slate-900">Cancelled stays</h2>
           <ul className="mt-2 grid gap-4 lg:grid-cols-2">
             {cancelled.map((booking) => (
-              <BookingCard key={booking._id} booking={booking} />
+              <BookingCard key={booking._id} booking={booking} onCancel={setConfirmBooking} onQuote={getQuote} quote={quotes[booking._id]} />
             ))}
           </ul>
         </section>

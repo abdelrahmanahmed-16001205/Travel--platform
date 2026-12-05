@@ -114,7 +114,7 @@ export default function HotelReviews({ hotelId, bookingId, showList = true, comp
 
   const load = async (targetPage = page) => {
     try {
-      const res = await api<ReviewsResponse>(`/reviews/hotel/${hotelId}?page=${targetPage}`);
+      const res = await api<ReviewsResponse>(`/hotels/${hotelId}/reviews?page=${targetPage}`);
       setData(res);
       if (bookingId) {
         const mine = res.items.some(
@@ -134,7 +134,7 @@ export default function HotelReviews({ hotelId, bookingId, showList = true, comp
     void Promise.resolve().then(async () => {
       setLoading(true);
       try {
-        const res = await api<ReviewsResponse>(`/reviews/hotel/${hotelId}?page=${page}`);
+        const res = await api<ReviewsResponse>(`/hotels/${hotelId}/reviews?page=${page}`);
         if (!active) return;
         setData(res);
         if (bookingId) {
