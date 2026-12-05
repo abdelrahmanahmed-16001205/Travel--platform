@@ -7,12 +7,18 @@ export default function ConfirmDialog({
   message = 'This action cannot be undone.',
   onConfirm,
   onCancel,
+  busy = false,
+  confirmLabel = 'Confirm',
+  tone = 'danger',
 }: {
   open: boolean;
   title?: string;
   message?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  busy?: boolean;
+  confirmLabel?: string;
+  tone?: 'danger' | 'primary';
 }) {
   useEffect(() => {
     if (!open) return;
@@ -41,16 +47,23 @@ export default function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            disabled={busy}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 active:scale-[0.98]"
+            disabled={busy}
+            aria-busy={busy}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${
+              tone === 'primary'
+                ? 'bg-blue-600 hover:bg-blue-700'
+                : 'bg-red-600 hover:bg-red-700'
+            }`}
           >
-            Confirm
+            {busy ? 'Working…' : confirmLabel}
           </button>
         </div>
       </div>
