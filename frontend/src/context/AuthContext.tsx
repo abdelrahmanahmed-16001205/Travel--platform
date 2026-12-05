@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 
-type AuthUser = { _id?: string; id?: string; name?: string; email: string; role: string };
+type AuthUser = { _id?: string; id?: string; name?: string; email: string; role: string; assignedProviderId?: string };
 export type User = AuthUser | null;
 
 type AuthValue = {

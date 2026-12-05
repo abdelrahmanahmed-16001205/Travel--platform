@@ -79,6 +79,7 @@ export default function Navbar() {
             {user?.role === 'user' && (
               <>
                 <Link href="/bookings" className={navLinkClass('/bookings')}>My Bookings</Link>
+                <Link href="/bookings/hotels" className={navLinkClass('/bookings/hotels')}>Hotel Bookings</Link>
                 <Link href="/itineraries" className={navLinkClass('/itineraries')}>My Itineraries</Link>
                 <Link href="/favourites" className={navLinkClass('/favourites')}>Favourites</Link>
               </>
@@ -87,8 +88,8 @@ export default function Navbar() {
             {user?.role === 'airline_moderator' && (
               <Link href="/airline-dashboard" className={navLinkClass('/airline-dashboard')}>Airline Dashboard</Link>
             )}
-            {user?.role === 'hotel_moderator' && (
-              <Link href="/hotel-dashboard" className={navLinkClass('/hotel-dashboard')}>Hotel Dashboard</Link>
+            {(user?.role === 'hotel_moderator' || user?.role === 'admin') && (
+              <Link href="/moderator/hotel" className={navLinkClass('/moderator/hotel')}>Hotel Dashboard</Link>
             )}
             {user?.role === 'admin' && (
               <Link href="/admin" className={navLinkClass('/admin')}>Admin</Link>
@@ -195,6 +196,7 @@ export default function Navbar() {
             {user?.role === 'user' && (
               <>
                 <Link href="/bookings" onClick={() => setMenuOpen(false)} className={navLinkClass('/bookings')}>My Bookings</Link>
+                <Link href="/bookings/hotels" onClick={() => setMenuOpen(false)} className={navLinkClass('/bookings/hotels')}>Hotel Bookings</Link>
                 <Link href="/itineraries" onClick={() => setMenuOpen(false)} className={navLinkClass('/itineraries')}>My Itineraries</Link>
                 <Link href="/favourites" onClick={() => setMenuOpen(false)} className={navLinkClass('/favourites')}>Favourites</Link>
               </>
@@ -202,8 +204,8 @@ export default function Navbar() {
             {user?.role === 'airline_moderator' && (
               <Link href="/airline-dashboard" onClick={() => setMenuOpen(false)} className={navLinkClass('/airline-dashboard')}>Airline Dashboard</Link>
             )}
-            {user?.role === 'hotel_moderator' && (
-              <Link href="/hotel-dashboard" onClick={() => setMenuOpen(false)} className={navLinkClass('/hotel-dashboard')}>Hotel Dashboard</Link>
+            {(user?.role === 'hotel_moderator' || user?.role === 'admin') && (
+              <Link href="/moderator/hotel" onClick={() => setMenuOpen(false)} className={navLinkClass('/moderator/hotel')}>Hotel Dashboard</Link>
             )}
             {user?.role === 'admin' && (
               <Link href="/admin" onClick={() => setMenuOpen(false)} className={navLinkClass('/admin')}>Admin</Link>
