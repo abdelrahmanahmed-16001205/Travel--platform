@@ -87,7 +87,7 @@ export default function Navbar() {
             )}
 
             {user?.role === 'airline_moderator' && (
-              <Link href="/airline-dashboard" className={navLinkClass('/airline-dashboard')}>Airline Dashboard</Link>
+              <Link href="/moderator/airline" className={navLinkClass('/moderator/airline')}>Airline Dashboard</Link>
             )}
             {(user?.role === 'hotel_moderator' || user?.role === 'admin') && (
               <Link href="/moderator/hotel" className={navLinkClass('/moderator/hotel')}>Hotel Dashboard</Link>
@@ -204,7 +204,7 @@ export default function Navbar() {
               </>
             )}
             {user?.role === 'airline_moderator' && (
-              <Link href="/airline-dashboard" onClick={() => setMenuOpen(false)} className={navLinkClass('/airline-dashboard')}>Airline Dashboard</Link>
+              <Link href="/moderator/airline" onClick={() => setMenuOpen(false)} className={navLinkClass('/moderator/airline')}>Airline Dashboard</Link>
             )}
             {(user?.role === 'hotel_moderator' || user?.role === 'admin') && (
               <Link href="/moderator/hotel" onClick={() => setMenuOpen(false)} className={navLinkClass('/moderator/hotel')}>Hotel Dashboard</Link>

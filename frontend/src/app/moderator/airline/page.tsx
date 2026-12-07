@@ -138,7 +138,9 @@ function DashboardContent() {
   }
 
   useEffect(() => {
-    void loadDashboard();
+    void Promise.resolve().then(loadDashboard);
+    // loadDashboard is intentionally re-run only when the airline changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [airlineId]);
 
   async function run(action: () => Promise<unknown>, message: string) {
