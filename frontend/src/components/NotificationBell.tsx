@@ -22,4 +22,3 @@ export default function NotificationBell() {
     </div>}
   </div>;
 }
-/* eslint-disable react-hooks/set-state-in-effect */

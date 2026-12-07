@@ -1,20 +1,23 @@
 # Travel Planning and Booking Platform
 
-**Software Project I - Winter 2026 - Milestone 1 (Backend & API)**
+**Software Project I - Winter 2026 - Milestone 2 (Full Stack)**
 
-A complete NestJS REST API and MongoDB data layer for a travel platform that combines flight booking, hotel booking, itinerary planning, budgeting, community posts and moderation in one system.
+A travel platform that combines flight booking, hotel booking, itinerary planning,
+budgeting, community posts and moderation in one system. The project ships a
+NestJS REST API with MongoDB persistence and a Next.js App Router frontend.
 
 ![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?logo=mongodb&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?logo=swagger&logoColor=black)
-![Status](https://img.shields.io/badge/Milestone%201-Complete-success)
+![Status](https://img.shields.io/badge/Milestone%202-Complete-success)
 
 ---
 
 ## 1. Scope
 
-Milestone 1 delivers the **backend only**:
+Milestone 2 delivers the **full stack**:
 
 - MongoDB schemas and relationships for all domain entities
 - Feature-based NestJS modules, controllers, services and DTOs
@@ -23,9 +26,8 @@ Milestone 1 delivers the **backend only**:
 - Booking, inventory, payment, refund, itinerary, budgeting, blog and moderation logic
 - Server-side validation, consistent error responses, filtering, sorting and pagination
 - In-app notifications and administrative audit logging
+- Next.js frontend for travellers, moderators and administrators
 - All optional section-12 bonus features
-
-The Next.js frontend is scheduled for Milestone 2.
 
 ---
 
@@ -35,9 +37,9 @@ The project follows **Model-View-Controller (MVC)**:
 
 | Layer | Technology | Responsibility |
 | --- | --- | --- |
-| Model | MongoDB Atlas + Mongoose | Schemas, relationships, persistence, atomic updates |
+| Model | MongoDB Atlas or local MongoDB + Mongoose | Schemas, relationships, persistence, atomic updates |
 | Controller | NestJS | HTTP routing, DTO validation, guards, REST responses |
-| View | Next.js (Milestone 2) | Public pages, booking flows, dashboards |
+| View | Next.js App Router + Tailwind CSS | Public pages, booking flows, dashboards |
 
 Backend modules:
 
@@ -48,7 +50,14 @@ itineraries, posts, notifications, reports, favourites,
 exchange-rates, uploads, mail, reference-data, common, config
 ```
 
-Cross-cutting infrastructure lives in `src/common`: JWT/guards, role decorators, current-user decorator, uniform exception filter, and `runAtomic()` for topology-aware transactions.
+Cross-cutting infrastructure lives in `backend/src/common`: JWT/guards, role
+decorators, current-user decorator, uniform exception filter, and `runAtomic()`
+for topology-aware transactions.
+
+The frontend uses a shared API client (`frontend/src/lib/api.ts`), an
+authentication context, role-aware route protection and reusable UI components
+(`ErrorBox`, `SuccessBox`, `Loading`, `EmptyState`, `ConfirmDialog`,
+`FavouriteButton`, `SeatMap`).
 
 ---
 
@@ -64,6 +73,14 @@ Travel--platform/
 │   ├── tsconfig.json
 │   ├── nest-cli.json
 │   ├── jest.config.ts
+│   └── .env.example
+├── frontend/
+│   ├── src/app/             # Next.js App Router pages
+│   ├── src/components/      # shared UI components
+│   ├── src/context/         # authentication context
+│   ├── src/lib/             # API client, domain helpers
+│   ├── package.json
+│   ├── next.config.ts
 │   └── .env.example
 ├── docs/
 │   ├── requirements/
@@ -111,6 +128,8 @@ Team members: Abdel (leader), Mariam, Yahia, Hawary, Yassin, Marwan, Hagar.
 
 Requirements: Node.js 20.19+, npm, MongoDB Atlas or local MongoDB.
 
+### Backend
+
 ```bash
 git clone https://github.com/abdelrahmanahmed-16001205/Travel--platform.git
 cd Travel--platform/backend
@@ -131,9 +150,32 @@ npm run start:dev
 
 Start the server from the `backend/` directory so `seed-data/airports.csv` is found.
 
+### Frontend
+
+```bash
+cd Travel--platform/frontend
+npm ci
+copy .env.example .env.local   # Windows
+# cp .env.example .env.local   # macOS/Linux
+npm run dev
+```
+
+- App URL: `http://localhost:3000`
+- `NEXT_PUBLIC_API_URL` must point at the running backend, e.g.
+  `http://localhost:3001/api`.
+
+Production build:
+
+```bash
+npm run build
+npm run start
+```
+
 ---
 
 ## 6. Environment variables
+
+### Backend (`backend/.env`)
 
 | Variable | Required | Notes |
 | --- | --- | --- |
@@ -146,6 +188,14 @@ Start the server from the `backend/` directory so `seed-data/airports.csv` is fo
 | `FXRATES_API_KEY` | No | Free FXRatesAPI endpoints work without it; read only by backend |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `true` blocks login until email is verified |
 | `PORT` | No | Default 3001 |
+| `CORS_ORIGIN` | No | Allowed browser origin(s), comma-separated; default `http://localhost:3000` |
+
+### Frontend (`frontend/.env.local`)
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | Yes | Backend API base, e.g. `http://localhost:3001/api` |
+| `NEXT_PUBLIC_STRIPE_PK` | No | Stripe publishable key for the checkout form |
 
 Generate secrets with:
 
@@ -153,7 +203,7 @@ Generate secrets with:
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-`.env` is git-ignored. Never commit credentials.
+`.env` and `.env.local` are git-ignored. Never commit credentials.
 
 ---
 
@@ -164,6 +214,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 3. In development the response also returns `accessToken`; paste it into **Authorize** in Swagger.
 4. Protected endpoints accept either the cookie or `Authorization: Bearer <token>`.
 5. Roles: `user`, `airline_moderator`, `hotel_moderator`, `admin`.
+
+The frontend keeps the session through the same HTTP-only cookies, so no token
+is stored in browser storage.
 
 ---
 
@@ -177,59 +230,92 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | Flight bookings | FLT-19..28 | holds, expiry, passengers, e-ticket, cancel, seat, flight change |
 | Hotels & rooms | HTL-01..15, HTL-22 | rooms, availability, blocks, policies, search, reservations |
 | Hotel bookings & reviews | HTL-16..26 | reservations, overlap prevention, reviews, moderator replies |
-| Payments & refunds | PAY-01..03, PAY-02 | Stripe intents, webhook, retry, policy acceptance, refund status |
+| Payments & refunds | PAY-01..03 | Stripe intents, webhook, retry, policy acceptance, refund status |
 | Itineraries & budgeting | ITN-01..28 | days, activities, images, budgets, FX conversion, clone, PDF |
 | Blog & community | BLG-01..13 | posts, tags, authors, comments, likes, itinerary linking |
 | Supporting services | GEN-07..10 | uploads, notifications, audit logs, reporting |
 
 ---
 
-## 9. Bonus features (section 12)
+## 9. Frontend map
+
+| Area | Routes |
+| --- | --- |
+| Public discovery | `/`, `/flights`, `/flights/[id]`, `/hotels`, `/hotels/[id]`, `/blog`, `/blog/[id]`, `/itineraries/public` |
+| Accounts | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/profile`, `/profile/password` |
+| Bookings | `/flights/[id]/book`, `/bookings`, `/bookings/flights`, `/bookings/flights/[id]`, `/bookings/hotels`, `/payment/[type]/[id]`, `/payments/[id]`, `/refunds/[id]` |
+| Itineraries | `/itineraries`, `/itineraries/new`, `/itineraries/[id]`, `/itineraries/[id]/edit` |
+| Community | `/blog/new`, `/blog/my`, `/blog/[id]/edit`, `/blog/author/[id]`, `/favourites`, `/notifications` |
+| Moderation | `/moderator/airline`, `/moderator/hotel` |
+| Administration | `/admin`, `/admin/accounts`, `/admin/analytics`, `/admin/audit-logs`, `/admin/bookings`, `/admin/moderators`, `/admin/providers`, `/admin/reports` |
+
+The UI follows one design system: `rounded-2xl border border-slate-200 bg-white p-6 shadow-sm`,
+`blue-600` accents and the shared `animate-fade-in` transition.
+
+---
+
+## 10. Bonus features (section 12)
 
 | Bonus | Where |
 | --- | --- |
-| Email verification + password recovery | `auth/`, `mail/` |
-| Email outbox notifications | `mail/`, `admin/mail` |
-| Flight changes + seat selection | `flight-bookings/` |
-| Hotel moderator review replies | `reviews/` |
-| Bookings attached to itineraries | `itineraries/` |
-| Itinerary PDF export | `itineraries/` |
-| Itineraries attached to blog posts | `posts/` |
-| Admin analytics + favourites | `admin/`, `favourites/` |
+| Email verification + password recovery | `backend/src/auth/`, `backend/src/mail/` |
+| Email outbox notifications | `backend/src/mail/`, `backend/src/admin/mail` |
+| Flight changes + seat selection | `backend/src/flight-bookings/`, `frontend/src/components/SeatMap.tsx` |
+| Hotel moderator review replies | `backend/src/reviews/` |
+| Bookings attached to itineraries | `backend/src/itineraries/` |
+| Itinerary PDF export | `backend/src/itineraries/` |
+| Itineraries attached to blog posts | `backend/src/posts/` |
+| Admin analytics + favourites | `backend/src/admin/`, `backend/src/favourites/` |
 
 Bonus features are additive and do not replace mandatory functionality.
 
 ---
 
-## 10. Reference data
+## 11. Reference data
 
-Seed datasets live in `backend/seed-data/`. Airports include IANA time zones; countries/currencies come from the official reference files. The API loads them at startup.
+Seed datasets live in `backend/seed-data/`. Airports include IANA time zones;
+countries/currencies come from the official reference files. The API loads them
+at startup.
 
 ---
 
-## 11. Testing and verification
+## 12. Testing and verification
+
+### Backend
 
 ```bash
 cd backend
 
 npm run build                    # compile
 npm run lint                     # static analysis
-npm test                         # unit tests
-npm run test:e2e                 # end-to-end tests
+npm test                         # unit tests (397)
+npm run test:e2e                 # end-to-end tests (204)
 ```
 
 Current results:
 
 - Build: passing
-- Unit tests: **13/13**
-- E2E tests: **203/203** (198 individual API-route tests + 5 baseline tests)
-- Swagger smoke test: **198 routes**, 0 missing routes, 0 server errors
+- Unit tests: **397/397** across 14 suites
+- E2E tests: **204/204** across 3 suites
+- API surface: **201 route handlers** across 34 controllers, 0 missing routes,
+  0 unexpected server errors
 
-Payment endpoints return `503` when Stripe is not configured; this is expected in local development.
+Payment endpoints return `503` when Stripe is not configured; this is expected in
+local development. The e2e suites disable the email-verification gate
+(`backend/test/setup-e2e.ts`) so registration and login work without a mailbox.
+
+### Frontend
+
+```bash
+cd frontend
+
+npm run lint                     # ESLint, 0 errors / 0 warnings
+npm run build                    # production build
+```
 
 ---
 
-## 12. Security and data integrity
+## 13. Security and data integrity
 
 - HTTP-only cookie sessions; no tokens in browser storage
 - Role and ownership guards on every protected route
@@ -242,17 +328,21 @@ Payment endpoints return `503` when Stripe is not configured; this is expected i
 
 ---
 
-## 13. AI usage
+## 14. AI usage
 
-AI tools were used transparently for design, debugging and documentation. Every material prompt is recorded in [`AI_PROMPTS.txt`](AI_PROMPTS.txt) with the contributor, tool, requirement ID and how the output was used. No credentials or personal data were shared with AI tools.
+AI tools were used transparently for design, debugging and documentation. Every
+material prompt is recorded in [`AI_PROMPTS.txt`](AI_PROMPTS.txt) with the
+contributor, tool, requirement ID and how the output was used. No credentials or
+personal data were shared with AI tools.
 
 ---
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
 | Airports/countries empty | Start from `backend/` so seed data loads |
+| Frontend cannot reach the API | Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` and restart |
 | 401 on protected calls | Log in again; access cookie expires after 30 minutes |
 | Payment endpoints return 503 | Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` |
 | Mongo transaction error | Use Atlas/replica set, or rely on `runAtomic()` standalone fallback |
@@ -260,17 +350,18 @@ AI tools were used transparently for design, debugging and documentation. Every 
 
 ---
 
-## 15. Status
+## 16. Status
 
-| Milestone 1 item | Status |
+| Item | Status |
 | --- | --- |
 | NestJS backend | Complete |
 | MongoDB schemas | Complete |
-| REST API + Swagger | Complete (198 routes) |
+| REST API + Swagger | Complete (201 route handlers) |
 | Auth, roles, admin | Complete |
 | Flights, hotels, bookings | Complete |
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Tests | 216 passing (13 unit + 203 e2e) |
-| Frontend | Milestone 2 |
+| Backend tests | 601 passing (397 unit + 204 e2e) |
+| Next.js frontend | Complete |
+| Frontend build | Passing (0 lint errors, 0 warnings) |

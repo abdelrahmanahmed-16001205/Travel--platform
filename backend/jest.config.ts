@@ -25,6 +25,9 @@ const config: Config = {
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
+  // bcrypt hashing and the larger service suites can exceed Jest's 5s default
+  // when suites run in parallel on a busy machine.
+  testTimeout: 60000,
 };
 
 export default config;

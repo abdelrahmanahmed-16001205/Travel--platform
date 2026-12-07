@@ -50,6 +50,7 @@ const ENDPOINTS: Array<[string, string]> = [
   ['put', '/api/airlines/{id}/baggage-policy'],
   ['put', '/api/airlines/{id}/cancellation-policy'],
   ['get', '/api/airlines/{id}/policies'],
+  ['get', '/api/flights'],
   ['post', '/api/flights'],
   ['post', '/api/flights/{id}/cabins'],
   ['patch', '/api/flights/{id}/cabins/{cabinId}'],
