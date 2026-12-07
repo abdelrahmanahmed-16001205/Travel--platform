@@ -79,6 +79,7 @@ export default function Navbar() {
             {user?.role === 'user' && (
               <>
                 <Link href="/bookings" className={navLinkClass('/bookings')}>My Bookings</Link>
+                <Link href="/bookings/flights" className={navLinkClass('/bookings/flights')}>Flight Bookings</Link>
                 <Link href="/bookings/hotels" className={navLinkClass('/bookings/hotels')}>Hotel Bookings</Link>
                 <Link href="/itineraries" className={navLinkClass('/itineraries')}>My Itineraries</Link>
                 <Link href="/favourites" className={navLinkClass('/favourites')}>Favourites</Link>
@@ -196,6 +197,7 @@ export default function Navbar() {
             {user?.role === 'user' && (
               <>
                 <Link href="/bookings" onClick={() => setMenuOpen(false)} className={navLinkClass('/bookings')}>My Bookings</Link>
+                <Link href="/bookings/flights" onClick={() => setMenuOpen(false)} className={navLinkClass('/bookings/flights')}>Flight Bookings</Link>
                 <Link href="/bookings/hotels" onClick={() => setMenuOpen(false)} className={navLinkClass('/bookings/hotels')}>Hotel Bookings</Link>
                 <Link href="/itineraries" onClick={() => setMenuOpen(false)} className={navLinkClass('/itineraries')}>My Itineraries</Link>
                 <Link href="/favourites" onClick={() => setMenuOpen(false)} className={navLinkClass('/favourites')}>Favourites</Link>
