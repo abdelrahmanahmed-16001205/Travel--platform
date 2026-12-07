@@ -297,7 +297,7 @@ Current results:
 - Build: passing
 - Unit tests: **397/397** across 14 suites
 - E2E tests: **204/204** across 3 suites
-- API surface: **200 route handlers** across 34 controllers, 0 missing routes,
+- API surface: **201 route handlers** across 34 controllers, 0 missing routes,
   0 unexpected server errors
 
 Payment endpoints return `503` when Stripe is not configured; this is expected in
@@ -356,7 +356,7 @@ personal data were shared with AI tools.
 | --- | --- |
 | NestJS backend | Complete |
 | MongoDB schemas | Complete |
-| REST API + Swagger | Complete (200 route handlers) |
+| REST API + Swagger | Complete (201 route handlers) |
 | Auth, roles, admin | Complete |
 | Flights, hotels, bookings | Complete |
 | Payments/refunds | Implemented (Stripe optional at runtime) |
