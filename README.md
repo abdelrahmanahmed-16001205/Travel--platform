@@ -288,14 +288,14 @@ cd backend
 npm run build                    # compile
 npm run lint                     # static analysis
 npm test                         # unit tests (397)
-npm run test:e2e                 # end-to-end tests (203)
+npm run test:e2e                 # end-to-end tests (204)
 ```
 
 Current results:
 
 - Build: passing
 - Unit tests: **397/397** across 14 suites
-- E2E tests: **203/203** across 3 suites
+- E2E tests: **204/204** across 3 suites
 - API surface: **200 route handlers** across 34 controllers, 0 missing routes,
   0 unexpected server errors
 
@@ -361,6 +361,6 @@ personal data were shared with AI tools.
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Backend tests | 600 passing (397 unit + 203 e2e) |
+| Backend tests | 601 passing (397 unit + 204 e2e) |
 | Next.js frontend | Complete |
 | Frontend build | Passing (0 lint errors, 0 warnings) |

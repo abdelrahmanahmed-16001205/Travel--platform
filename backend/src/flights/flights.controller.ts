@@ -106,6 +106,19 @@ export class FlightsController {
     private readonly payments: PaymentsService,
   ) {}
 
+  @Get()
+  @ApiOperation({ summary: "List the signed-in moderator's airline flights (FLT-04)" })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.AIRLINE_MODERATOR)
+  async list(@CurrentUser() actor: { userId: string }) {
+    const airline = await this.airlines.findOne({ ownerId: actor.userId });
+    if (!airline) return [];
+    return this.flights.find({ airlineId: airline._id })
+      .populate('airlineId', 'name code logoUrl')
+      .sort({ departureAt: 1 })
+      .lean();
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.AIRLINE_MODERATOR)
