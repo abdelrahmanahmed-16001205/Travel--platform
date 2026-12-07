@@ -31,10 +31,10 @@ function Form({ paymentId, onDone }: { paymentId: string; onDone: () => void }) 
     <form onSubmit={submit} className="flex flex-col gap-4">
       <ErrorBox message={error} />
       <PaymentElement />
-      <button disabled={!stripe || busy} className="rounded bg-green-600 p-3 font-semibold text-white disabled:opacity-50">
+      <button disabled={!stripe || busy} className="rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-50">
         {busy ? 'Processing...' : 'Pay now'}
       </button>
-      <p className="text-xs text-gray-500">Test mode: use card 4242 4242 4242 4242, any future date, any CVC.</p>
+      <p className="text-xs text-slate-500">Test mode: use card 4242 4242 4242 4242, any future date, any CVC.</p>
     </form>
   );
 }
