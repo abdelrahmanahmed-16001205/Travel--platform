@@ -316,7 +316,11 @@ async function bootstrap() {
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new ApiExceptionFilter());
-  app.enableCors({ origin: 'http://localhost:3000', credentials: true });
+  const corsOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: corsOrigins, credentials: true });
 
   const config = new DocumentBuilder()
     .setTitle('Travel Platform API')
@@ -349,6 +353,6 @@ async function bootstrap() {
     },
   });
 
-  await app.listen(3001);
+  await app.listen(Number(process.env.PORT) || 3001);
 }
 void bootstrap();

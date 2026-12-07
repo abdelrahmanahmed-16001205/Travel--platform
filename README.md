@@ -188,6 +188,7 @@ npm run start
 | `FXRATES_API_KEY` | No | Free FXRatesAPI endpoints work without it; read only by backend |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `true` blocks login until email is verified |
 | `PORT` | No | Default 3001 |
+| `CORS_ORIGIN` | No | Allowed browser origin(s), comma-separated; default `http://localhost:3000` |
 
 ### Frontend (`frontend/.env.local`)
 
