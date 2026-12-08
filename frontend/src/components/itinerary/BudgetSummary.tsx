@@ -54,7 +54,12 @@ export default function BudgetSummary({ budget, currency, onCurrencyChange, load
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Object.entries(budget.categories).length === 0 ? (
-              <p className="text-sm text-slate-500">No costs recorded yet.</p>
+              <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-600">
+                <p className="font-semibold text-slate-800">No costs recorded yet.</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Money is added automatically as soon as you add an <strong>Activity cost</strong>, a <strong>Budget item</strong> (Food, Accommodation, In-city transport), an <strong>Intercity transport</strong> entry inside any Day card above, or attach a confirmed <strong>Flight / Hotel booking</strong> below.
+                </p>
+              </div>
             ) : (
               Object.entries(budget.categories).map(([category, amount]) => (
                 <div key={category} className="rounded-xl border border-slate-200 p-4">

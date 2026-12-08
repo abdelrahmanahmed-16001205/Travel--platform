@@ -455,6 +455,10 @@ function BookingDetailContent() {
               selected={selectedSeats}
               max={seatMap.seatCount}
               onChange={setSelectedSeats}
+              cabinName={seatMap.cabin}
+              passengerLabels={(booking.passengers ?? [])
+                .filter((p) => p.type !== 'infant')
+                .map((p) => p.fullName)}
             />
           </div>
         </section>

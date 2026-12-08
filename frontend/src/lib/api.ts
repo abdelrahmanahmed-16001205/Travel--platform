@@ -27,17 +27,53 @@ export function assetUrl(path?: string | null): string {
   return path;
 }
 
+let inFlightRefresh: Promise<boolean> | null = null;
+
+async function refreshSession(): Promise<boolean> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = fetch(`${BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        inFlightRefresh = null;
+      });
+  }
+  return inFlightRefresh;
+}
+
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, {
+  const send = () =>
+    fetch(`${BASE}${path}`, {
       ...options,
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     });
+
+  let res: Response;
+  try {
+    res = await send();
   } catch {
     throw new Error('Cannot reach the server. Check your connection.');
   }
+
+  if (res.status === 401 && !NO_REFRESH_PATHS.some((prefix) => path.startsWith(prefix))) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      try {
+        res = await send();
+      } catch {
+        throw new Error('Cannot reach the server. Check your connection.');
+      }
+    } else if (typeof window !== 'undefined' && path !== '/auth/me') {
+      window.dispatchEvent(new Event('auth:expired'));
+    }
+  }
+
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(toMessage(data));
   return data as T;

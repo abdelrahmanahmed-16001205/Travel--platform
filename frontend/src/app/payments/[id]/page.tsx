@@ -132,7 +132,9 @@ function StatusContent() {
         {payment.amount != null && (
           <div className="flex justify-between text-sm">
             <span className="text-slate-500">Amount</span>
-            <span className="font-semibold text-slate-900">{payment.amount} {String(payment.currency || '').toUpperCase()}</span>
+            <span className="font-bold text-slate-900 tabular-nums">
+              {String(payment.currency || 'USD').toUpperCase()} {(Number(payment.amount) / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
           </div>
         )}
         {bookingType && (
@@ -174,11 +176,31 @@ function StatusContent() {
         </div>
       )}
 
-      <div className="mt-6 flex flex-wrap gap-4 text-sm font-medium text-blue-600">
-        {refundId && typeof refundId === 'string' && <Link href={`/refunds/${refundId}`} className="hover:underline">View refund →</Link>}
-        {bookingType && bookingId && typeof bookingId === 'string' && (
-          <Link href="/bookings" className="hover:underline">My bookings →</Link>
+      <div className="mt-6 flex flex-wrap gap-3 text-sm font-semibold">
+        {bookingType === 'flight' && bookingId && typeof bookingId === 'string' && (
+          <Link
+            href={`/bookings/flights/${bookingId}`}
+            className="rounded-xl bg-blue-600 px-4 py-2.5 text-white shadow-xs transition hover:bg-blue-700"
+          >
+            View E-Ticket & Seats →
+          </Link>
         )}
+        {bookingType === 'hotel' && (
+          <Link
+            href="/bookings/hotels"
+            className="rounded-xl bg-blue-600 px-4 py-2.5 text-white shadow-xs transition hover:bg-blue-700"
+          >
+            View Hotel Reservation →
+          </Link>
+        )}
+        {refundId && typeof refundId === 'string' && (
+          <Link href={`/refunds/${refundId}`} className="rounded-xl border border-slate-300 px-4 py-2.5 text-blue-600 hover:bg-slate-50">
+            View refund →
+          </Link>
+        )}
+        <Link href="/bookings" className="rounded-xl border border-slate-300 px-4 py-2.5 text-slate-700 hover:bg-slate-50">
+          All bookings
+        </Link>
       </div>
     </div>
   );

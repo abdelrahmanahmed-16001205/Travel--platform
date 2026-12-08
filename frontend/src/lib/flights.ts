@@ -71,6 +71,26 @@ export type SeatMapData = {
   taken: string[];
 };
 
+export type CabinSeatSection = {
+  category: string;
+  price: number;
+  seats: number;
+  seatsRemaining: number;
+  freeBags: number;
+  bagWeightKg: number;
+  allSeats: string[];
+  taken: string[];
+  available: string[];
+};
+
+export type FlightSeatMapPreview = {
+  flightId: string;
+  flightNumber: string;
+  departureAirport: string;
+  arrivalAirport: string;
+  cabins: CabinSeatSection[];
+};
+
 export type ETicket = {
   ticketNumber: string;
   reference: string;

@@ -2,12 +2,49 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api, errorMessage } from '@/lib/api';
+import { formatDate, formatMoney } from '@/lib/itinerary';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Loading from '@/components/Loading';
 import ErrorBox from '@/components/ErrorBox';
 import StripeCheckout from '@/components/StripeCheckout';
 
+type CancellationTier = {
+  daysBefore: number;
+  refundPercent: number;
+};
+
+type BaggagePolicy = {
+  freeBags?: number;
+  bagWeightKg?: number;
+  extraBagPrice?: number;
+  maxExtraBags?: number;
+  cabin?: string;
+};
+
+type TimingPolicy = {
+  checkInTime?: string;
+  checkOutTime?: string;
+  acceptedPayments?: string[];
+  notes?: string;
+  checkIn?: string;
+  checkOut?: string;
+};
+
+type PolicyResponse = {
+  bookingType?: string;
+  bookingId?: string;
+  reference?: string;
+  status?: string;
+  total?: number;
+  provider?: string;
+  description?: string;
+  baggage?: BaggagePolicy;
+  cancellation?: CancellationTier[];
+  timing?: TimingPolicy;
+};
+
 type PaymentIntentResponse = {
+  mode?: 'demo' | 'stripe';
   clientSecret?: string;
   client_secret?: string;
   paymentId?: string;
@@ -20,33 +57,150 @@ type PaymentIntentResponse = {
   };
 };
 
-function PolicyView({ data }: { data: unknown }) {
-  if (data == null) return null;
-  if (typeof data !== 'object') return <p className="text-sm text-slate-700">{String(data)}</p>;
+function PolicyView({ data }: { data: PolicyResponse | null }) {
+  if (!data) return null;
+
+  const baggage = data.baggage && Object.keys(data.baggage).length > 0 ? data.baggage : null;
+  const timing = data.timing && Object.keys(data.timing).length > 0 ? data.timing : null;
+  const cancellation = [...(data.cancellation ?? [])].sort((a, b) => b.daysBefore - a.daysBefore);
+
   return (
-    <dl className="grid gap-3 sm:grid-cols-2">
-      {Object.entries(data as Record<string, unknown>).map(([key, value]) => (
-        <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-          <dt className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {key.replace(/([A-Z])/g, ' $1')}
-          </dt>
-          <dd className="text-sm text-slate-800">
-            {typeof value === 'object' ? (
-              <pre className="whitespace-pre-wrap font-mono text-xs text-slate-700">{JSON.stringify(value, null, 2)}</pre>
-            ) : (
-              String(value)
-            )}
-          </dd>
+    <div className="space-y-4">
+      {/* Booking Overview Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/80 to-sky-50/70 p-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+            {data.bookingType === 'hotel' ? '🏨 Hotel Reservation' : '✈ Flight Booking'}
+          </p>
+          <p className="mt-0.5 text-lg font-extrabold text-slate-900">{data.provider ?? 'Travel Provider'}</p>
+          <p className="text-xs text-slate-600">
+            Reference: <span className="font-mono font-semibold text-slate-800">{data.reference ?? '—'}</span>
+            {data.status ? ` · ${data.status}` : ''}
+          </p>
         </div>
-      ))}
-    </dl>
+        {data.total !== undefined && (
+          <div className="text-right">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Due</p>
+            <p className="text-2xl font-extrabold text-blue-700 tabular-nums">{formatMoney(data.total, 'USD')}</p>
+          </div>
+        )}
+      </div>
+
+      {data.description && <p className="text-sm text-slate-600">{data.description}</p>}
+
+      {/* Baggage Policy (Flights) */}
+      {baggage && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">🧳 Baggage Allowance</h3>
+            {baggage.cabin && (
+              <span className="rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-800">
+                {baggage.cabin} Cabin
+              </span>
+            )}
+          </div>
+          <ul className="mt-3 space-y-1.5 text-sm text-slate-700">
+            <li>
+              <strong>Included checked baggage:</strong> {baggage.freeBags ?? 0} free bag
+              {(baggage.freeBags ?? 0) === 1 ? '' : 's'}
+              {baggage.bagWeightKg ? ` (up to ${baggage.bagWeightKg} kg per bag)` : ''}
+            </li>
+            <li>
+              <strong>Extra baggage limit:</strong>{' '}
+              {(baggage.maxExtraBags ?? 0) > 0
+                ? `Up to ${baggage.maxExtraBags} additional bag${baggage.maxExtraBags === 1 ? '' : 's'} at ${formatMoney(baggage.extraBagPrice ?? 0, 'USD')} per bag`
+                : 'No extra checked bags permitted'}
+            </li>
+          </ul>
+        </div>
+      )}
+
+      {/* Check-in / Check-out Timing & Notes (Hotels) */}
+      {timing && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <h3 className="text-sm font-bold text-slate-900">🕒 Stay Schedule & House Rules</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(timing.checkIn || timing.checkInTime) && (
+              <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200/70">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Check-in</p>
+                <p className="mt-0.5 text-sm font-bold text-slate-900">
+                  {timing.checkIn ? formatDate(timing.checkIn) : 'Arrival day'} from {timing.checkInTime ?? '14:00'}
+                </p>
+              </div>
+            )}
+            {(timing.checkOut || timing.checkOutTime) && (
+              <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200/70">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Check-out</p>
+                <p className="mt-0.5 text-sm font-bold text-slate-900">
+                  {timing.checkOut ? formatDate(timing.checkOut) : 'Departure day'} before {timing.checkOutTime ?? '11:00'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {timing.acceptedPayments && timing.acceptedPayments.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-500">Accepted cards:</span>
+              {timing.acceptedPayments.map((method) => (
+                <span key={method} className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                  {method}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {timing.notes && (
+            <p className="mt-3 rounded-xl bg-white px-3 py-2.5 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70">
+              {timing.notes}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Cancellation & Refund Schedule */}
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        <h3 className="text-sm font-bold text-slate-900">↩ Cancellation & Refund Policy</h3>
+        {cancellation.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-600">Standard provider refund terms apply.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {cancellation.map((tier) => {
+              const badgeColor =
+                tier.refundPercent >= 80
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : tier.refundPercent > 0
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-rose-100 text-rose-800';
+              const windowText =
+                tier.daysBefore === 0
+                  ? 'Less than 24 hours / on travel day'
+                  : tier.daysBefore === 1
+                    ? 'At least 1 day before departure/check-in'
+                    : `At least ${tier.daysBefore} days before departure/check-in`;
+
+              return (
+                <li
+                  key={`${tier.daysBefore}-${tier.refundPercent}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 text-sm ring-1 ring-slate-200/70"
+                >
+                  <span className="font-medium text-slate-700">{windowText}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeColor}`}>
+                    {tier.refundPercent}% refund
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
 function PaymentContent() {
   const { type, id } = useParams<{ type: string; id: string }>();
   const router = useRouter();
-  const [policies, setPolicies] = useState<unknown>(null);
+  const [policies, setPolicies] = useState<PolicyResponse | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -54,7 +208,7 @@ function PaymentContent() {
   const [intent, setIntent] = useState<{ clientSecret: string; paymentId: string } | null>(null);
 
   useEffect(() => {
-    api(`/bookings/${type}/${id}/policies`)
+    api<PolicyResponse>(`/bookings/${type}/${id}/policies`)
       .then(setPolicies)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -88,14 +242,14 @@ function PaymentContent() {
   return (
     <div className="mx-auto max-w-2xl animate-fade-in">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Complete your {type} booking</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Complete your {type} booking</h1>
         <div className="mt-4 flex items-center gap-3 text-sm">
           <span className={`rounded-full px-3 py-1 font-semibold ${!intent ? 'bg-blue-600 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
             1. Review Policies
           </span>
           <span className="h-px flex-1 bg-slate-200" />
           <span className={`rounded-full px-3 py-1 font-semibold ${intent ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
-            2. Pay with Stripe
+            2. Secure Payment
           </span>
         </div>
       </div>
@@ -103,8 +257,8 @@ function PaymentContent() {
       <ErrorBox message={error} />
 
       {!intent ? (
-        <div className="mt-4 flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">1. Review and accept policies</h2>
+        <div className="mt-4 flex flex-col gap-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">1. Review and accept policies</h2>
           <PolicyView data={policies} />
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-700 transition hover:bg-slate-100">
             <input
@@ -113,19 +267,19 @@ function PaymentContent() {
               onChange={(e) => setAccepted(e.target.checked)}
               className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
             />
-            <span>I have read and accept the cancellation, refund and baggage/hotel policies.</span>
+            <span>I have read and accept the cancellation, refund, and baggage/stay policies.</span>
           </label>
           <button
             onClick={startPayment}
             disabled={!accepted || busy}
             className="rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? 'Please wait...' : 'Accept and continue to payment'}
+            {busy ? 'Preparing checkout...' : 'Accept and continue to payment →'}
           </button>
         </div>
       ) : (
-        <div className="mt-4 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">2. Pay securely with Stripe</h2>
+        <div className="mt-4 flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">2. Complete payment</h2>
           <StripeCheckout
             clientSecret={intent.clientSecret}
             paymentId={intent.paymentId}

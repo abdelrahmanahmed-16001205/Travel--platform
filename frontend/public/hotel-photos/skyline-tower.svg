@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#020617"/><stop offset="60%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/><stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.95"/></linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#dusk)"/>
+  <g fill="#ffffff" opacity="0.5"><circle cx="120" cy="70" r="2"/><circle cx="240" cy="45" r="1.5"/><circle cx="540" cy="60" r="2"/><circle cx="690" cy="95" r="1.5"/><circle cx="730" cy="50" r="2"/></g>
+  <rect x="60" y="210" width="95" height="290" fill="#0f172a"/>
+  <rect x="170" y="160" width="110" height="340" fill="#1e293b"/>
+  <rect x="530" y="185" width="105" height="315" fill="#1e293b"/>
+  <rect x="650" y="230" width="95" height="270" fill="#0f172a"/>
+  <polygon points="315,75 485,75 505,500 295,500" fill="url(#glass)"/>
+  <rect x="355" y="45" width="90" height="30" rx="6" fill="#7dd3fc"/>
+  <line x1="400" y1="14" x2="400" y2="45" stroke="#bae6fd" stroke-width="4"/>
+  <g stroke="#e0f2fe" stroke-width="2" opacity="0.45">
+    <line x1="312" y1="115" x2="488" y2="115"/><line x1="310" y1="155" x2="490" y2="155"/><line x1="308" y1="195" x2="492" y2="195"/>
+    <line x1="306" y1="235" x2="494" y2="235"/><line x1="304" y1="275" x2="496" y2="275"/><line x1="302" y1="315" x2="498" y2="315"/>
+    <line x1="300" y1="355" x2="500" y2="355"/><line x1="298" y1="395" x2="502" y2="395"/>
+  </g>
+  <rect x="275" y="430" width="250" height="70" rx="10" fill="#0f172a"/>
+  <rect x="335" y="448" width="130" height="52" rx="6" fill="#fde68a" opacity="0.85"/>
+</svg>

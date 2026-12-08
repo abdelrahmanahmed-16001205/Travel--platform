@@ -13,12 +13,14 @@ import {
   passengerType,
   type Cabin,
   type Flight,
+  type FlightSeatMapPreview,
   type Passenger,
   type PassengerType,
 } from '@/lib/flights';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Loading from '@/components/Loading';
 import ErrorBox from '@/components/ErrorBox';
+import { WholePlaneSeatMap } from '@/components/SeatMap';
 
 type PassengerForm = {
   fullName: string;
@@ -47,25 +49,40 @@ function BookingContent() {
   const flightId = Array.isArray(params.id) ? params.id[0] : params.id;
   const searchParams = useSearchParams();
   const requestedCabin = searchParams.get('cabin');
+  const requestedSeatsParam = searchParams.get('seats') ?? '';
+  const requestedPaxCount = Math.max(1, Math.min(9, Number(searchParams.get('passengers') ?? '1') || 1));
   const router = useRouter();
 
   const [flight, setFlight] = useState<Flight | null>(null);
+  const [seatPreview, setSeatPreview] = useState<FlightSeatMapPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [step, setStep] = useState(1);
   const [cabinCategory, setCabinCategory] = useState('');
-  const [forms, setForms] = useState<PassengerForm[]>([blankPassenger()]);
+  const [forms, setForms] = useState<PassengerForm[]>(() =>
+    Array.from({ length: requestedPaxCount }, () => blankPassenger()),
+  );
+  const [selectedSeats, setSelectedSeats] = useState<string[]>(() =>
+    requestedSeatsParam
+      ? requestedSeatsParam.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
+      : [],
+  );
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!flightId) return;
-    api<Flight>(`/flights/${flightId}`)
-      .then((data) => {
+    Promise.all([
+      api<Flight>(`/flights/${flightId}`),
+      api<FlightSeatMapPreview>(`/flights/${flightId}/seat-map`).catch(() => null),
+    ])
+      .then(([data, mapData]) => {
         setFlight(data);
-        const preferred = data.cabins.find((item) => item.category === requestedCabin && cabinRemaining(item) > 0)
-          ?? data.cabins.find((item) => cabinRemaining(item) > 0)
-          ?? data.cabins[0];
+        setSeatPreview(mapData);
+        const preferred =
+          data.cabins.find((item) => item.category === requestedCabin && cabinRemaining(item) > 0) ??
+          data.cabins.find((item) => cabinRemaining(item) > 0) ??
+          data.cabins[0];
         setCabinCategory(preferred?.category ?? '');
       })
       .catch((e: unknown) => setError(errorMessage(e)))
@@ -79,7 +96,8 @@ function BookingContent() {
     [forms, flight?.departureAt],
   );
 
-  const seatCount = typedPassengers.filter((passenger) => passenger.type !== 'infant').length;
+  const seatedPassengers = typedPassengers.filter((passenger) => passenger.type !== 'infant');
+  const seatCount = seatedPassengers.length;
   const adults = typedPassengers.filter((passenger) => passenger.type === 'adult').length;
   const infants = typedPassengers.filter((passenger) => passenger.type === 'infant').length;
   const extraBagPrice = flight?.extraBagPrice ?? 0;
@@ -96,7 +114,7 @@ function BookingContent() {
     setForms((current) => current.map((form, i) => (i === index ? { ...form, ...patch } : form)));
   };
 
-  const validate = (includePolicies: boolean): string => {
+  const validatePassengers = (): string => {
     if (!flight || !cabin) return 'Choose a cabin before continuing.';
     if (forms.length === 0) return 'Add at least one passenger.';
     for (const passenger of typedPassengers) {
@@ -114,7 +132,6 @@ function BookingContent() {
     if (typedPassengers.some((passenger) => passenger.extraBags > maxExtraBags)) {
       return `This airline allows at most ${maxExtraBags} extra bag(s) per passenger.`;
     }
-    if (includePolicies && !accepted) return 'Accept the airline policies before continuing.';
     return '';
   };
 
@@ -128,16 +145,51 @@ function BookingContent() {
     if (!problem) setStep(2);
   };
 
-  const goToReview = () => {
-    const problem = validate(false);
+  const goToSeats = () => {
+    const problem = validatePassengers();
     setError(problem);
-    if (!problem) setStep(3);
+    if (!problem) {
+      // Trim or pre-validate seats against active cabin
+      const activeSection = seatPreview?.cabins.find((c) => c.category === cabinCategory);
+      if (activeSection) {
+        const validAvail = new Set(activeSection.available);
+        const filtered = selectedSeats.filter((s) => validAvail.has(s)).slice(0, seatCount);
+        setSelectedSeats(filtered);
+      } else {
+        setSelectedSeats((prev) => prev.slice(0, seatCount));
+      }
+      setStep(3);
+    }
+  };
+
+  const goToReview = () => {
+    if (seatPreview && selectedSeats.length > 0 && selectedSeats.length !== seatCount) {
+      setError(`Choose either all ${seatCount} seat(s) on the plane or leave seats unselected to assign later.`);
+      return;
+    }
+    setError('');
+    setStep(4);
+  };
+
+  const handleSwitchCabinOnPlane = (nextCabin: string, initialSeat?: string) => {
+    const targetCabin = flight?.cabins.find((c) => c.category === nextCabin);
+    if (!targetCabin || cabinRemaining(targetCabin) < seatCount) {
+      setError(`Not enough seats available in ${nextCabin} for ${seatCount} passenger(s).`);
+      return;
+    }
+    setError('');
+    setCabinCategory(nextCabin);
+    setSelectedSeats(initialSeat ? [initialSeat] : []);
   };
 
   const submit = async () => {
-    const problem = validate(true);
+    const problem = validatePassengers();
     if (problem) {
       setError(problem);
+      return;
+    }
+    if (!accepted) {
+      setError('Accept the airline policies before continuing.');
       return;
     }
     if (!flight || !cabin) return;
@@ -164,6 +216,14 @@ function BookingContent() {
         method: 'PATCH',
         body: JSON.stringify({ passengers }),
       });
+
+      if (selectedSeats.length === seatCount) {
+        await api(`/flight-bookings/${booking._id}/seats`, {
+          method: 'PATCH',
+          body: JSON.stringify({ seats: selectedSeats }),
+        });
+      }
+
       router.push(`/payment/flight/${booking._id}`);
     } catch (e: unknown) {
       setError(errorMessage(e));
@@ -195,23 +255,36 @@ function BookingContent() {
             {airline.name} · {flight.flightNumber} · {flight.departureAirport} → {flight.arrivalAirport}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-right shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-right shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Estimated total</p>
-          <p className="text-xl font-bold text-blue-700">{formatMoney(total, 'USD')}</p>
+          <p className="text-xl font-bold text-blue-700 tabular-nums">{formatMoney(total, 'USD')}</p>
         </div>
       </div>
 
-      <ol className="flex items-center gap-3 text-sm">
-        {['Cabin', 'Passengers', 'Review & pay'].map((name, index) => {
+      <ol className="flex flex-wrap items-center gap-2 text-sm sm:gap-3">
+        {['Cabin', 'Passengers', 'Plane Seats', 'Review & pay'].map((name, index) => {
           const value = index + 1;
           return (
-            <li key={name} className="flex flex-1 items-center gap-3">
-              <span className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold ${
-                step === value ? 'bg-blue-600 text-white' : step > value ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
-              }`}>
+            <li key={name} className="flex flex-1 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (value < step) {
+                    setError('');
+                    setStep(value);
+                  }
+                }}
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition sm:text-sm ${
+                  step === value
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : step > value
+                      ? 'cursor-pointer bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                      : 'bg-slate-100 text-slate-500'
+                }`}
+              >
                 {value}. {name}
-              </span>
-              {index < 2 && <span className="h-px flex-1 bg-slate-200" />}
+              </button>
+              {index < 3 && <span className="h-px flex-1 bg-slate-200" />}
             </li>
           );
         })}
@@ -219,7 +292,7 @@ function BookingContent() {
 
       <ErrorBox message={error} />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold text-slate-900">
@@ -227,6 +300,7 @@ function BookingContent() {
             </p>
             <p className="text-xs text-slate-500">
               {formatDateTime(flight.departureAt)} · {formatDuration(flight.departureAt, flight.arrivalAt)}
+              {selectedSeats.length > 0 ? ` · Seats: ${selectedSeats.join(', ')}` : ''}
             </p>
           </div>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{flight.status}</span>
@@ -244,7 +318,10 @@ function BookingContent() {
                 <button
                   key={item._id ?? item.category}
                   type="button"
-                  onClick={() => setCabinCategory(item.category)}
+                  onClick={() => {
+                    setCabinCategory(item.category);
+                    if (item.category !== cabinCategory) setSelectedSeats([]);
+                  }}
                   disabled={remaining < 1}
                   className={`rounded-2xl border p-5 text-left shadow-sm transition ${
                     selected ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20' : 'border-slate-200 bg-white hover:border-blue-300'
@@ -257,7 +334,7 @@ function BookingContent() {
                         {item.freeBags} free bag(s) · {item.bagWeightKg} kg each
                       </p>
                     </div>
-                    <p className="text-lg font-bold text-blue-700">{formatMoney(item.price, 'USD')}</p>
+                    <p className="text-lg font-bold text-blue-700 tabular-nums">{formatMoney(item.price, 'USD')}</p>
                   </div>
                   <p className={`mt-3 text-xs font-semibold ${remaining < 1 ? 'text-red-600' : 'text-slate-600'}`}>
                     {remaining < 1 ? 'Sold out' : `${remaining} seat(s) remaining`}
@@ -273,7 +350,7 @@ function BookingContent() {
               disabled={!cabin || cabinRemaining(cabin) < 1}
               className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Continue to passengers
+              Continue to passengers →
             </button>
           </div>
         </section>
@@ -291,7 +368,7 @@ function BookingContent() {
             <button
               type="button"
               onClick={() => setForms((current) => [...current, blankPassenger()])}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
               + Add passenger
             </button>
@@ -372,16 +449,16 @@ function BookingContent() {
             <button
               type="button"
               onClick={() => { setError(''); setStep(1); }}
-              className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
-              Back
+              ← Back
             </button>
             <button
               type="button"
-              onClick={goToReview}
+              onClick={goToSeats}
               className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
             >
-              Review booking
+              Choose seats on plane →
             </button>
           </div>
         </section>
@@ -389,7 +466,66 @@ function BookingContent() {
 
       {step === 3 && (
         <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900">3. Review and pay</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">3. Choose your seats on the plane</h2>
+              <p className="text-sm text-slate-500">
+                Press {seatCount} seat(s) in <strong className="text-slate-700">{cabinCategory}</strong>, or click another cabin on the aircraft to switch.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { setSelectedSeats([]); setStep(4); }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              >
+                Skip & assign later
+              </button>
+            </div>
+          </div>
+
+          {seatPreview && seatPreview.cabins.length > 0 ? (
+            <WholePlaneSeatMap
+              cabins={seatPreview.cabins}
+              activeCabin={cabinCategory}
+              selected={selectedSeats}
+              max={seatCount}
+              onChange={setSelectedSeats}
+              onSwitchCabin={handleSwitchCabinOnPlane}
+              flightNumber={flight.flightNumber}
+              routeLabel={`${flight.departureAirport} → ${flight.arrivalAirport}`}
+              passengerLabels={seatedPassengers.map((p, i) => p.fullName.trim() || `Passenger ${i + 1}`)}
+            />
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+              Live cabin preview is unavailable for this flight right now; you can select seats right after holding.
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => { setError(''); setStep(2); }}
+              className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              ← Back to passengers
+            </button>
+            <button
+              type="button"
+              onClick={goToReview}
+              className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
+            >
+              {selectedSeats.length === seatCount
+                ? `Continue with seats ${selectedSeats.join(', ')} →`
+                : 'Review booking →'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {step === 4 && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-semibold text-slate-900">4. Review and pay</h2>
 
           <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -401,6 +537,11 @@ function BookingContent() {
               <p className="text-sm text-slate-600">
                 {airline.name} · {flight.flightNumber} · {cabin?.category} · {seatCount} seat(s)
               </p>
+              {selectedSeats.length > 0 && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                  💺 Selected seats: {selectedSeats.join(', ')}
+                </p>
+              )}
 
               <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Passengers</h3>
               <ul className="mt-2 space-y-2">
@@ -409,6 +550,7 @@ function BookingContent() {
                     <span className="font-medium text-slate-800">{passenger.fullName || `Passenger ${index + 1}`}</span>
                     <span className="text-xs text-slate-500">
                       {passenger.type}
+                      {passenger.type !== 'infant' && selectedSeats[index] ? ` · Seat ${selectedSeats[index]}` : ''}
                       {passenger.extraBags > 0 ? ` · ${passenger.extraBags} extra bag(s)` : ''}
                     </span>
                   </li>
@@ -473,10 +615,10 @@ function BookingContent() {
 
               <button
                 type="button"
-                onClick={() => { setError(''); setStep(2); }}
+                onClick={() => { setError(''); setStep(3); }}
                 className="mt-2 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
-                Back to passengers
+                Back to seat map
               </button>
             </div>
           </div>

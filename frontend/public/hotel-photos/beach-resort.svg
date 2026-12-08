@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="tropics" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="65%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#bae6fd"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#0369a1"/></linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#tropics)"/>
+  <circle cx="145" cy="95" r="42" fill="#fef08a"/>
+  <rect x="0" y="275" width="800" height="105" fill="url(#sea)"/>
+  <path d="M0 365 Q240 335 500 360 T800 350 L800 500 L0 500 Z" fill="#fef3c7"/>
+  <rect x="210" y="185" width="380" height="145" rx="12" fill="#ffffff"/>
+  <polygon points="185,185 400,120 615,185" fill="#f97316"/>
+  <g fill="#0ea5e9" opacity="0.6">
+    <rect x="240" y="210" width="58" height="44" rx="6"/><rect x="320" y="210" width="58" height="44" rx="6"/>
+    <rect x="422" y="210" width="58" height="44" rx="6"/><rect x="502" y="210" width="58" height="44" rx="6"/>
+  </g>
+  <rect x="355" y="268" width="90" height="62" rx="8" fill="#fef3c7"/>
+  <g stroke="#166534" stroke-width="8" fill="none">
+    <path d="M110 430 Q100 320 130 230"/><path d="M690 435 Q700 325 670 235"/>
+  </g>
+  <g fill="#15803d">
+    <ellipse cx="130" cy="225" rx="52" ry="18" transform="rotate(-18 130 225)"/><ellipse cx="130" cy="225" rx="52" ry="18" transform="rotate(24 130 225)"/>
+    <ellipse cx="670" cy="230" rx="52" ry="18" transform="rotate(18 670 230)"/><ellipse cx="670" cy="230" rx="52" ry="18" transform="rotate(-24 670 230)"/>
+  </g>
+</svg>
