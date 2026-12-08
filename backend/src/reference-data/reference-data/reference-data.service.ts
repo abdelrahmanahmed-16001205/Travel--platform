@@ -26,7 +26,12 @@ export class ReferenceDataService implements OnModuleInit {
       if (!code || !cityId || !countryCode || !name || !timeZone) {
         throw new Error('Each airports.csv row needs iata_code, name, city_id, country_code, and time_zone');
       }
-      const airport = { code, name, city: cityId, country: countryCode, cityId, countryCode, timeZone };
+      const latitude = Number(this.first(row, 'latitude', 'lat'));
+      const longitude = Number(this.first(row, 'longitude', 'lon', 'lng'));
+      const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude) && this.first(row, 'latitude', 'lat')
+        ? { latitude, longitude }
+        : {};
+      const airport = { code, name, city: cityId, country: countryCode, cityId, countryCode, timeZone, ...coordinates };
       this.airportsByCode.set(code, airport);
       return airport;
     });

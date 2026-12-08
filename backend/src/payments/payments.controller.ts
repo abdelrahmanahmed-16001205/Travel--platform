@@ -6,6 +6,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'crypto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Flight } from '../flights/flight.schema';
@@ -36,6 +37,14 @@ export class PaymentsController {
     if (secret) this.stripe = new Stripe(secret);
   }
 
+  /**
+   * Sandbox payments let the app be demoed without Stripe keys. They are never
+   * available in production, where a missing Stripe key must surface as 503.
+   */
+  private get demoPaymentsEnabled(): boolean {
+    return !this.stripe && process.env.NODE_ENV !== 'production';
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
   async createPayment(
@@ -59,7 +68,6 @@ export class PaymentsController {
   @Post('flight-intent/:bookingId')
   @UseGuards(JwtAuthGuard)
   async createFlightIntent(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
-    if (!this.stripe) throw new ServiceUnavailableException('Online payments are not configured');
     const booking = await this.bookings.findOne({ _id: bookingId, userId: user.userId, status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } });
     if (!booking) throw new BadRequestException('Booking is no longer available for payment');
     if (!booking.policiesAccepted) throw new BadRequestException('Accept the travel policies before paying');
@@ -67,8 +75,19 @@ export class PaymentsController {
       throw new BadRequestException('Add all passenger details before paying');
     }
 
+    const amountCents = Math.round(booking.total * 100);
+    if (!this.stripe) {
+      if (!this.demoPaymentsEnabled) throw new ServiceUnavailableException('Online payments are not configured');
+      const demoId = `demo_pi_${randomBytes(8).toString('hex')}`;
+      await this.payments.create({
+        userId: user.userId, bookingModel: 'FlightBooking', bookingId: booking._id, stripePaymentId: demoId,
+        amount: amountCents, currency: 'usd', status: 'Pending',
+      });
+      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: 'usd' };
+    }
+
     const intent = await this.stripe.paymentIntents.create({
-      amount: Math.round(booking.total * 100), currency: 'usd',
+      amount: amountCents, currency: 'usd',
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: 'flight' },
     });
@@ -76,18 +95,29 @@ export class PaymentsController {
       userId: user.userId, bookingModel: 'FlightBooking', bookingId: booking._id, stripePaymentId: intent.id,
       amount: intent.amount, currency: intent.currency, status: 'Pending',
     });
-    return { clientSecret: intent.client_secret, paymentId: intent.id };
+    return { mode: 'stripe', clientSecret: intent.client_secret, paymentId: intent.id };
   }
 
   @Post('hotel-intent/:bookingId')
   @UseGuards(JwtAuthGuard)
   async createHotelIntent(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
-    if (!this.stripe) throw new ServiceUnavailableException('Online payments are not configured');
     const booking = await this.hotelBookings.findOne({ _id: bookingId, userId: user.userId, status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } });
     if (!booking) throw new BadRequestException('Reservation is no longer available for payment');
     if (!booking.policiesAccepted) throw new BadRequestException('Accept the hotel policies before paying');
+
+    const amountCents = Math.round(booking.total * 100);
+    if (!this.stripe) {
+      if (!this.demoPaymentsEnabled) throw new ServiceUnavailableException('Online payments are not configured');
+      const demoId = `demo_pi_${randomBytes(8).toString('hex')}`;
+      await this.payments.create({
+        userId: user.userId, bookingModel: 'HotelBooking', bookingId: booking._id,
+        stripePaymentId: demoId, amount: amountCents, currency: 'usd', status: 'Pending',
+      });
+      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: 'usd' };
+    }
+
     const intent = await this.stripe.paymentIntents.create({
-      amount: Math.round(booking.total * 100), currency: 'usd',
+      amount: amountCents, currency: 'usd',
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: 'hotel' },
     });
@@ -95,7 +125,7 @@ export class PaymentsController {
       userId: user.userId, bookingModel: 'HotelBooking', bookingId: booking._id,
       stripePaymentId: intent.id, amount: intent.amount, currency: intent.currency, status: 'Pending',
     });
-    return { clientSecret: intent.client_secret, paymentId: intent.id };
+    return { mode: 'stripe', clientSecret: intent.client_secret, paymentId: intent.id };
   }
 
   @Post('stripe-webhook')
@@ -163,6 +193,40 @@ export class PaymentsController {
     };
   }
 
+  @Post(':id/demo-confirm')
+  @ApiOperation({
+    summary: 'Complete a sandbox/demo test-card payment when Stripe keys are not configured',
+  })
+  @UseGuards(JwtAuthGuard)
+  async demoConfirm(
+    @Param('id') id: string,
+    @Body() input: { outcome?: 'succeed' | 'fail' },
+    @CurrentUser() user: { userId: string },
+  ) {
+    if (!this.demoPaymentsEnabled) throw new ServiceUnavailableException('Demo payments are disabled');
+    const filter = Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { stripePaymentId: id }] } : { stripePaymentId: id };
+    const payment = await this.payments.findOne(filter);
+    if (!payment || String(payment.userId) !== user.userId) throw new NotFoundException('Payment not found');
+    if (!payment.stripePaymentId.startsWith('demo_')) {
+      throw new BadRequestException('Only sandbox payments can use demo confirmation');
+    }
+    if (payment.status === 'Succeeded') {
+      return { paymentId: payment.stripePaymentId, status: payment.status, bookingId: String(payment.bookingId) };
+    }
+    if (input?.outcome === 'fail') {
+      payment.status = 'Failed';
+      await payment.save();
+      return { paymentId: payment.stripePaymentId, status: 'Failed', bookingId: String(payment.bookingId) };
+    }
+
+    payment.status = 'Succeeded';
+    await payment.save();
+    if (payment.bookingModel === 'HotelBooking') await this.confirmHotelBooking(String(payment.bookingId));
+    else await this.confirmFlightBooking(String(payment.bookingId));
+
+    return { paymentId: payment.stripePaymentId, status: 'Succeeded', bookingId: String(payment.bookingId) };
+  }
+
   @Post(':id/retry')
   @ApiOperation({
     summary: 'Retry a failed flight or hotel payment (PAY-01)',
@@ -171,7 +235,6 @@ export class PaymentsController {
   @ApiParam({ name: 'id', example: 'pay_123456789' })
   @UseGuards(JwtAuthGuard)
   async retry(@Param('id') id: string, @CurrentUser() user: { userId: string }) {
-    if (!this.stripe) throw new ServiceUnavailableException('Online payments are not configured');
     const filter = Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { stripePaymentId: id }] } : { stripePaymentId: id };
     const previous = await this.payments.findOne(filter);
     if (!previous || String(previous.userId) !== user.userId) throw new NotFoundException('Payment not found');
@@ -184,8 +247,21 @@ export class PaymentsController {
       : await this.hotelBookings.findOne({ _id: previous.bookingId, userId: user.userId, status: 'Pending Payment' });
     if (!booking) throw new BadRequestException('The booking is no longer awaiting payment');
 
+    const amountCents = Math.round(booking.total * 100);
+    if (!this.stripe) {
+      if (!this.demoPaymentsEnabled) throw new ServiceUnavailableException('Online payments are not configured');
+      const demoId = `demo_pi_${randomBytes(8).toString('hex')}`;
+      previous.status = 'Failed';
+      await previous.save();
+      await this.payments.create({
+        userId: user.userId, bookingModel: model, bookingId: booking._id,
+        stripePaymentId: demoId, amount: amountCents, currency: 'usd', status: 'Pending',
+      });
+      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, retryOf: previous.stripePaymentId };
+    }
+
     const intent = await this.stripe.paymentIntents.create({
-      amount: Math.round(booking.total * 100), currency: 'usd',
+      amount: amountCents, currency: 'usd',
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: model === 'FlightBooking' ? 'flight' : 'hotel', retryOf: previous.stripePaymentId },
     });
@@ -195,7 +271,7 @@ export class PaymentsController {
       userId: user.userId, bookingModel: model, bookingId: booking._id,
       stripePaymentId: intent.id, amount: intent.amount, currency: intent.currency, status: 'Pending',
     });
-    return { clientSecret: intent.client_secret, paymentId: intent.id, retryOf: previous.stripePaymentId };
+    return { mode: 'stripe', clientSecret: intent.client_secret, paymentId: intent.id, retryOf: previous.stripePaymentId };
   }
 
   private async confirmFlightBooking(bookingId: string) {

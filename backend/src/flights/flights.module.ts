@@ -5,6 +5,7 @@ import { FlightsController } from './flights.controller';
 import { Airline, AirlineSchema } from '../airlines/airline.schema';
 import { ReferenceDataModule } from '../reference-data/reference-data/reference-data.module';
 import { FlightsService } from './flights.service';
+import { FlightScheduleService } from './flight-schedule.service';
 import { FlightBooking, FlightBookingSchema } from '../flight-bookings/flight-booking.schema';
 import { Notification, NotificationSchema } from '../notifications/notification.schema';
 import { PaymentsModule } from '../payments/payments.module';
@@ -17,7 +18,7 @@ import { PaymentsModule } from '../payments/payments.module';
     { name: Notification.name, schema: NotificationSchema },
   ]), ReferenceDataModule, PaymentsModule],
   controllers: [FlightsController],
-  providers: [FlightsService],
-  exports: [MongooseModule],
+  providers: [FlightsService, FlightScheduleService],
+  exports: [MongooseModule, FlightScheduleService],
 })
 export class FlightsModule {}
