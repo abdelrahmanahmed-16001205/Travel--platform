@@ -8,17 +8,17 @@ import Loading from './Loading';
 import { API_BASE, api, errorMessage } from '@/lib/api';
 
 type Itinerary = { _id: string; title: string; countries?: string[]; visibility?: string };
-type Props = { idPromise?: Promise<{ id: string }> };
-export default function BlogEditorComplete({ idPromise }: Props) {
+type Props = { postId?: string };
+export default function BlogEditorComplete({ postId }: Props) {
   return (
     <ProtectedRoute>
-      <Editor idPromise={idPromise} />
+      <Editor postId={postId} />
     </ProtectedRoute>
   );
 }
-function Editor({ idPromise }: Props) {
+function Editor({ postId }: Props) {
   const router = useRouter();
-  const [id, setId] = useState('');
+  const [id] = useState(postId ?? '');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tags, setTags] = useState('');
@@ -28,17 +28,13 @@ function Editor({ idPromise }: Props) {
   const [itineraryId, setItineraryId] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(Boolean(idPromise));
+  const [loading, setLoading] = useState(Boolean(postId));
   useEffect(() => {
     void api<Itinerary[]>('/itineraries/mine')
       .then((x) => setItineraries(x.filter((i) => i.visibility === 'Public')))
       .catch(() => {});
-    if (idPromise)
-      void idPromise
-        .then(({ id: postId }) => {
-          setId(postId);
-          return api<any>(`/posts/${postId}`);
-        })
+    if (postId)
+      void api<any>(`/posts/${postId}`)
         .then((p) => {
           setTitle(p.title || '');
           setBody(p.body || '');
@@ -49,7 +45,7 @@ function Editor({ idPromise }: Props) {
         })
         .catch((e) => setError(errorMessage(e)))
         .finally(() => setLoading(false));
-  }, [idPromise]);
+  }, [postId]);
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
