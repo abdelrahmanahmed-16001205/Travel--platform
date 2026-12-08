@@ -184,8 +184,9 @@ npm run start
 | `JWT_REFRESH_SECRET` | Yes | 32+ random characters, different from `JWT_SECRET` |
 | `NODE_ENV` | No | `development` by default; `production` enables secure cookies |
 | `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | No | Seeds the first admin if none exists |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Stripe test mode; without them payment endpoints return 503 |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Stripe test mode. Without them the app uses sandbox payments outside production (and returns 503 in production) |
 | `FXRATES_API_KEY` | No | Free FXRatesAPI endpoints work without it; read only by backend |
+| `DEMO_AUTO_FLIGHTS` | No | `true` (default outside production) generates demo flights on demand for any route/date; set `false` to disable |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `true` blocks login until email is verified |
 | `PORT` | No | Default 3001 |
 | `CORS_ORIGIN` | No | Allowed browser origin(s), comma-separated; default `http://localhost:3000` |
@@ -241,7 +242,7 @@ is stored in browser storage.
 
 | Area | Routes |
 | --- | --- |
-| Public discovery | `/`, `/flights`, `/flights/[id]`, `/hotels`, `/hotels/[id]`, `/blog`, `/blog/[id]`, `/itineraries/public` |
+| Public discovery | `/`, `/explore`, `/flights`, `/flights/[id]`, `/hotels`, `/hotels/[id]`, `/blog`, `/blog/[id]`, `/itineraries/public` |
 | Accounts | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/profile`, `/profile/password` |
 | Bookings | `/flights/[id]/book`, `/bookings`, `/bookings/flights`, `/bookings/flights/[id]`, `/bookings/hotels`, `/payment/[type]/[id]`, `/payments/[id]`, `/refunds/[id]` |
 | Itineraries | `/itineraries`, `/itineraries/new`, `/itineraries/[id]`, `/itineraries/[id]/edit` |
