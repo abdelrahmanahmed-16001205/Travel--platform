@@ -186,7 +186,7 @@ npm run start
 | `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | No | Seeds the first admin if none exists |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Stripe test mode. Without them the app uses sandbox payments outside production (and returns 503 in production) |
 | `FXRATES_API_KEY` | No | Free FXRatesAPI endpoints work without it; read only by backend |
-| `DEMO_AUTO_FLIGHTS` | No | `true` (default outside production) generates demo flights on demand for any route/date; set `false` to disable |
+| `DEMO_AUTO_FLIGHTS` | No | `true` (default outside production) generates demo flights on demand for any route/date; set `false` to disable. Fares vary by date, weekend and seasonal demand (New Year, Christmas, summer, Eid, Lunar New Year, Thanksgiving, Diwali, Golden Week) |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `true` blocks login until email is verified |
 | `PORT` | No | Default 3001 |
 | `CORS_ORIGIN` | No | Allowed browser origin(s), comma-separated; default `http://localhost:3000` |

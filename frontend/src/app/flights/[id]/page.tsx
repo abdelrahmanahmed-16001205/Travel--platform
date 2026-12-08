@@ -110,6 +110,11 @@ export default function FlightDetailsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3">
+                {flight.season && (
+                  <span className="rounded-full bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-200">
+                    🎉 {flight.season}
+                  </span>
+                )}
                 <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
                   {flight.status ?? 'Scheduled'}
                 </span>

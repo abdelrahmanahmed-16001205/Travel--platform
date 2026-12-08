@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { Airline } from '../airlines/airline.schema';
 import { ReferenceDataService } from '../reference-data/reference-data/reference-data.service';
 import { Flight } from './flight.schema';
+import { holidayPricing } from './holiday-pricing';
 
 const SEED_AIRLINES = [
   {
@@ -217,10 +218,11 @@ export class FlightScheduleService implements OnModuleInit {
     const routeHash = hashRoute(`${from}-${to}-${date}`);
     const pairHash = hashRoute(`${from}-${to}`);
     // Deterministic day-to-day fare movement so the calendar shows real variety,
-    // with a weekend premium.
+    // with a weekend premium and a holiday/season demand multiplier.
     const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
     const weekendBump = weekday === 0 || weekday === 5 || weekday === 6 ? 0.08 : 0;
-    const dateMultiplier = 0.9 + (hashRoute(date) % 21) / 100 + weekendBump;
+    const holiday = holidayPricing(date, [origin.countryCode, destination.countryCode]);
+    const dateMultiplier = (0.9 + (hashRoute(date) % 21) / 100 + weekendBump) * holiday.multiplier;
 
     const slots = [
       { hour: 6, min: 10 + (routeHash % 4) * 10, mult: 0.88, durOffset: -5 },
@@ -277,6 +279,7 @@ export class FlightScheduleService implements OnModuleInit {
         departureAt: slot.departureAt,
         arrivalAt,
         status: 'Scheduled',
+        season: holiday.label,
         extraBagPrice: airline.baggagePolicy?.extraBagPrice ?? 35,
         maxExtraBags: airline.baggagePolicy?.maxExtraBags ?? 3,
         cancellationTiers: airline.cancellationPolicy?.length

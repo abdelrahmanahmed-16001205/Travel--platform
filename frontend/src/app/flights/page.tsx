@@ -507,6 +507,11 @@ function FlightsContent() {
                       {/* Price & Primary CTA */}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 lg:flex-col lg:items-end lg:border-t-0 lg:pt-0">
                         <div className="lg:text-right">
+                          {flight.season && (
+                            <p className="mb-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                              🎉 {flight.season}
+                            </p>
+                          )}
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                             {selectedCabinObj?.category ?? 'Fare'}
                           </p>

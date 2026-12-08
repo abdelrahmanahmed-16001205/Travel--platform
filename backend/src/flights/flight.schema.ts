@@ -25,6 +25,8 @@ export class Flight {
   @Prop({ default: 0, min: 0 }) extraBagPrice: number;
   @Prop({ default: 0, min: 0 }) maxExtraBags: number;
   @Prop({ type: [Object], default: [] }) cancellationTiers: { daysBefore: number; refundPercent: number }[];
+  /** Demand season applied when the fare was generated, e.g. "New Year peak". */
+  @Prop({ trim: true }) season?: string;
 }
 
 export const FlightSchema = SchemaFactory.createForClass(Flight);

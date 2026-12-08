@@ -26,6 +26,7 @@ export type Flight = {
   departureLocalTime?: string;
   arrivalLocalTime?: string;
   status?: string;
+  season?: string;
   airlineId?: AirlineRef | string;
   cabins: Cabin[];
   extraBagPrice?: number;

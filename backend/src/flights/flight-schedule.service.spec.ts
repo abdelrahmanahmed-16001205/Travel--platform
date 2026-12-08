@@ -116,6 +116,27 @@ describe('FlightScheduleService', () => {
     expect(await lowestFare('2027-03-01')).not.toBe(await lowestFare('2027-03-05'));
   });
 
+  it('marks holiday-generated flights and lifts their fares', async () => {
+    const generated = async (date: string) => {
+      const flights = { countDocuments: jest.fn().mockResolvedValue(0), insertMany: jest.fn().mockResolvedValue([]) };
+      const service = new FlightScheduleService(flights as never, makeAirlinesModel() as never, makeReferenceData());
+      await service.ensureRouteDateFlights('CAI', 'DXB', date, 'Africa/Cairo');
+      const docs = flights.insertMany.mock.calls[0][0] as Array<{
+        season?: string;
+        cabins: Array<{ category: string; price: number }>;
+      }>;
+      return { docs, economy: docs[0].cabins.find((cabin) => cabin.category === 'Economy')?.price ?? 0 };
+    };
+
+    const newYear = await generated('2026-12-31');
+    const quiet = await generated('2027-03-01');
+
+    expect(newYear.docs[0].season).toBe('New Year peak');
+    expect(quiet.docs[0].season).toBeUndefined();
+    // Same route and same five slots: the New Year demand multiplier must win.
+    expect(newYear.economy).toBeGreaterThan(quiet.economy * 1.2);
+  });
+
   it('stops generating when DEMO_AUTO_FLIGHTS is false', async () => {
     process.env.DEMO_AUTO_FLIGHTS = 'false';
     try {
