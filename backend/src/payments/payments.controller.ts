@@ -98,6 +98,91 @@ export class PaymentsController {
     return { mode: 'stripe', clientSecret: intent.client_secret, paymentId: intent.id };
   }
 
+  @Get('flight-change-quote/:bookingId')
+  @UseGuards(JwtAuthGuard)
+  async flightChangeQuote(
+    @Param('bookingId') bookingId: string,
+    @Req() request: Request,
+    @CurrentUser() user: { userId: string },
+  ) {
+    const query = request.query as { flightId?: string; cabin?: string };
+    const quote = await this.getFlightChangeQuote(bookingId, query.flightId ?? '', query.cabin ?? '', user.userId);
+    return quote;
+  }
+
+  @Post('flight-change-intent/:bookingId')
+  @UseGuards(JwtAuthGuard)
+  async createFlightChangeIntent(
+    @Param('bookingId') bookingId: string,
+    @Body() input: { flightId: string; cabin: string },
+    @CurrentUser() user: { userId: string },
+  ) {
+    const quote = await this.getFlightChangeQuote(bookingId, input.flightId, input.cabin, user.userId);
+    if (quote.priceDifference <= 0) throw new BadRequestException('No additional payment is due for this flight change');
+
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const held = await this.flights.updateOne(
+      {
+        _id: new Types.ObjectId(input.flightId),
+        status: 'Scheduled',
+        $expr: {
+          $let: {
+            vars: { cabin: { $arrayElemAt: [{ $filter: { input: '$cabins', as: 'item', cond: { $eq: ['$$item.category', input.cabin] } } }, 0] } },
+            in: { $gte: [{ $subtract: ['$$cabin.seats', { $add: ['$$cabin.bookedSeats', '$$cabin.heldSeats'] }] }, quote.seats] },
+          },
+        },
+      },
+      { $inc: { 'cabins.$[cabin].heldSeats': quote.seats } },
+      { arrayFilters: [{ 'cabin.category': input.cabin }] },
+    );
+    if (!held.modifiedCount) throw new BadRequestException('Those seats are no longer available');
+
+    try {
+      const amountCents = Math.round(quote.priceDifference * 100);
+      const stripeIntent = this.stripe
+        ? await this.stripe.paymentIntents.create({
+            amount: amountCents,
+            currency: 'usd',
+            automatic_payment_methods: { enabled: true },
+            metadata: { bookingId, bookingType: 'flight-change', newFlightId: input.flightId, cabin: input.cabin },
+          })
+        : null;
+      if (!this.stripe && !this.demoPaymentsEnabled) throw new ServiceUnavailableException('Online payments are not configured');
+      const paymentId = stripeIntent?.id ?? `demo_pi_${randomBytes(8).toString('hex')}`;
+      await this.payments.create({
+        userId: user.userId,
+        bookingModel: 'FlightBooking',
+        bookingId: new Types.ObjectId(bookingId),
+        stripePaymentId: paymentId,
+        amount: amountCents,
+        currency: stripeIntent?.currency ?? 'usd',
+        status: 'Pending',
+        changeFlightId: new Types.ObjectId(input.flightId),
+        changeCabin: input.cabin,
+        changePreviousFlightId: new Types.ObjectId(quote.previousFlightId),
+        changePreviousCabin: quote.previousCabin,
+        changeNewTotal: quote.newTotal,
+        changeSeats: quote.seats,
+        changeHoldExpiresAt: expiresAt,
+      });
+      return {
+        mode: stripeIntent ? 'stripe' : 'demo',
+        clientSecret: stripeIntent?.client_secret ?? `demo_secret_${paymentId}`,
+        paymentId,
+        amount: amountCents,
+        currency: stripeIntent?.currency ?? 'usd',
+        quote,
+      };
+    } catch (error) {
+      await this.flights.updateOne(
+        { _id: new Types.ObjectId(input.flightId) },
+        { $inc: { 'cabins.$[cabin].heldSeats': -quote.seats } },
+        { arrayFilters: [{ 'cabin.category': input.cabin, 'cabin.heldSeats': { $gte: quote.seats } }] },
+      );
+      throw error;
+    }
+  }
+
   @Post('hotel-intent/:bookingId')
   @UseGuards(JwtAuthGuard)
   async createHotelIntent(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
@@ -147,7 +232,11 @@ export class PaymentsController {
       if (!payment) return { received: true };
       payment.status = event.type === 'payment_intent.succeeded' ? 'Succeeded' : 'Failed';
       await payment.save();
-      if (event.type === 'payment_intent.succeeded') {
+      if (payment.changeFlightId && event.type === 'payment_intent.payment_failed') {
+        await this.releaseFlightChangeHold(payment);
+      } else if (event.type === 'payment_intent.succeeded' && payment.changeFlightId) {
+        await this.completeFlightChange(payment);
+      } else if (event.type === 'payment_intent.succeeded') {
         if (payment.bookingModel === 'HotelBooking') await this.confirmHotelBooking(String(payment.bookingId));
         else await this.confirmFlightBooking(String(payment.bookingId));
       }
@@ -190,6 +279,13 @@ export class PaymentsController {
       refundStatus: payment.refundStatus ?? 'Not applicable',
       refundId: payment.stripeRefundId ?? null,
       createdAt: (payment as unknown as { createdAt: Date }).createdAt,
+      flightChange: payment.changeFlightId
+        ? {
+            newFlightId: String(payment.changeFlightId),
+            cabin: payment.changeCabin,
+            newTotal: payment.changeNewTotal,
+          }
+        : null,
     };
   }
 
@@ -216,12 +312,14 @@ export class PaymentsController {
     if (input?.outcome === 'fail') {
       payment.status = 'Failed';
       await payment.save();
+      if (payment.changeFlightId) await this.releaseFlightChangeHold(payment);
       return { paymentId: payment.stripePaymentId, status: 'Failed', bookingId: String(payment.bookingId) };
     }
 
     payment.status = 'Succeeded';
     await payment.save();
-    if (payment.bookingModel === 'HotelBooking') await this.confirmHotelBooking(String(payment.bookingId));
+    if (payment.changeFlightId) await this.completeFlightChange(payment);
+    else if (payment.bookingModel === 'HotelBooking') await this.confirmHotelBooking(String(payment.bookingId));
     else await this.confirmFlightBooking(String(payment.bookingId));
 
     return { paymentId: payment.stripePaymentId, status: 'Succeeded', bookingId: String(payment.bookingId) };
@@ -238,6 +336,7 @@ export class PaymentsController {
     const filter = Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { stripePaymentId: id }] } : { stripePaymentId: id };
     const previous = await this.payments.findOne(filter);
     if (!previous || String(previous.userId) !== user.userId) throw new NotFoundException('Payment not found');
+    if (previous.changeFlightId) throw new BadRequestException('Search for the flight change again to create a fresh seat hold and payment');
     if (!['Failed', 'Pending'].includes(previous.status)) {
       throw new BadRequestException('Only failed or pending payments can be retried');
     }
@@ -272,6 +371,134 @@ export class PaymentsController {
       stripePaymentId: intent.id, amount: intent.amount, currency: intent.currency, status: 'Pending',
     });
     return { mode: 'stripe', clientSecret: intent.client_secret, paymentId: intent.id, retryOf: previous.stripePaymentId };
+  }
+
+  private async getFlightChangeQuote(bookingId: string, flightId: string, cabin: string, userId: string) {
+    if (!Types.ObjectId.isValid(bookingId) || !Types.ObjectId.isValid(flightId) || !cabin) {
+      throw new BadRequestException('Choose a valid booking, flight and cabin');
+    }
+    const booking = await this.bookings.findOne({ _id: bookingId, userId, status: 'Confirmed' }).populate('flightId');
+    if (!booking) throw new NotFoundException('Confirmed flight booking not found');
+    const oldFlight = booking.flightId as unknown as Flight & { _id: Types.ObjectId };
+    const newFlight = await this.flights.findOne({ _id: flightId, status: 'Scheduled' });
+    if (!oldFlight?._id || !newFlight) throw new NotFoundException('Flight not found');
+    if (oldFlight.departureAt <= new Date() || newFlight.departureAt <= new Date()) {
+      throw new BadRequestException('A flight cannot be changed after departure');
+    }
+    if (String(oldFlight._id) === flightId) throw new BadRequestException('Choose a different flight');
+    if (newFlight.departureAirport !== oldFlight.departureAirport || newFlight.arrivalAirport !== oldFlight.arrivalAirport) {
+      throw new BadRequestException('The new flight must serve the same route');
+    }
+    const newCabin = newFlight.cabins.find((item) => item.category === cabin);
+    if (!newCabin) throw new BadRequestException('The selected cabin is not available on the new flight');
+    if (newCabin.seats - newCabin.bookedSeats - newCabin.heldSeats < booking.seats) {
+      throw new BadRequestException('Not enough seats left in that cabin');
+    }
+
+    const passengers = booking.passengers ?? [];
+    const fareTotal = passengers.length
+      ? passengers.reduce((sum, passenger) => sum + newCabin.price * (passenger.type === 'infant' ? 0.1 : 1), 0)
+      : newCabin.price * booking.seats;
+    const baggageTotal = passengers.reduce(
+      (sum, passenger) => sum + (passenger.extraBags ?? 0) * newFlight.extraBagPrice,
+      0,
+    );
+    const newTotal = Math.round((fareTotal + baggageTotal) * 100) / 100;
+    return {
+      bookingId,
+      previousFlightId: String(oldFlight._id),
+      previousFlight: oldFlight.flightNumber,
+      previousCabin: booking.cabin,
+      newFlightId: String(newFlight._id),
+      newFlight: newFlight.flightNumber,
+      cabin,
+      seats: booking.seats,
+      previousTotal: booking.total,
+      newTotal,
+      priceDifference: Math.round((newTotal - booking.total) * 100) / 100,
+      currency: 'USD',
+    };
+  }
+
+  private async completeFlightChange(payment: Payment & { _id: Types.ObjectId }) {
+    if (!payment.changeFlightId || !payment.changePreviousFlightId || !payment.changeCabin || !payment.changeNewTotal) {
+      throw new BadRequestException('Flight-change payment is missing its change details');
+    }
+    const booking = await this.bookings.findOne({ _id: payment.bookingId, userId: payment.userId, status: 'Confirmed' });
+    if (!booking || String(booking.flightId) !== String(payment.changePreviousFlightId)) {
+      await this.releaseFlightChangeHold(payment);
+      throw new BadRequestException('This booking changed before payment completed');
+    }
+    if (!payment.changeHoldExpiresAt || payment.changeHoldExpiresAt <= new Date()) {
+      await this.releaseFlightChangeHold(payment);
+      throw new BadRequestException('The new flight hold expired; request the change again');
+    }
+
+    await runAtomic(this.connection, async (session) => {
+      const released = await this.flights.updateOne(
+        { _id: payment.changePreviousFlightId, 'cabins.category': payment.changePreviousCabin },
+        { $inc: { 'cabins.$[cabin].bookedSeats': -booking.seats } },
+        {
+          session,
+          arrayFilters: [
+            { 'cabin.category': payment.changePreviousCabin, 'cabin.bookedSeats': { $gte: booking.seats } },
+          ],
+        },
+      );
+      if (!released.modifiedCount) throw new BadRequestException('Could not release the current flight seats');
+
+      const acquired = await this.flights.updateOne(
+        { _id: payment.changeFlightId, 'cabins.category': payment.changeCabin },
+        { $inc: { 'cabins.$[cabin].heldSeats': -booking.seats, 'cabins.$[cabin].bookedSeats': booking.seats } },
+        {
+          session,
+          arrayFilters: [
+            {
+              'cabin.category': payment.changeCabin,
+              'cabin.heldSeats': { $gte: booking.seats },
+            },
+          ],
+        },
+      );
+      if (!acquired.modifiedCount) throw new BadRequestException('Could not confirm the new flight seats');
+
+      const updated = await this.bookings.updateOne(
+        {
+          _id: booking._id,
+          status: 'Confirmed',
+          flightId: payment.changePreviousFlightId,
+        },
+        {
+          $set: {
+            flightId: payment.changeFlightId,
+            cabin: payment.changeCabin,
+            total: payment.changeNewTotal,
+            seatNumbers: [],
+          },
+        },
+        { session },
+      );
+      if (!updated.modifiedCount) throw new BadRequestException('This booking changed before payment completed');
+    });
+    await this.notifications.create({
+      userId: payment.userId,
+      type: 'booking_updated',
+      message: `Your flight booking ${booking.reference} was changed after the fare difference was paid.`,
+      data: { bookingId: String(booking._id), flightId: String(payment.changeFlightId) },
+    });
+  }
+
+  private async releaseFlightChangeHold(payment: Payment) {
+    if (!payment.changeFlightId || !payment.changeCabin || !payment.changeSeats) return;
+    await this.flights.updateOne(
+      { _id: payment.changeFlightId },
+      { $inc: { 'cabins.$[cabin].heldSeats': -payment.changeSeats } },
+      {
+        arrayFilters: [
+          { 'cabin.category': payment.changeCabin, 'cabin.heldSeats': { $gte: payment.changeSeats } },
+        ],
+      },
+    );
   }
 
   private async confirmFlightBooking(bookingId: string) {

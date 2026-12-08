@@ -20,6 +20,7 @@ type PaymentInfo = {
   booking?: string | { _id?: string; id?: string };
   refundId?: string | null;
   refund?: string | { _id?: string; id?: string } | null;
+  flightChange?: { newFlightId: string; cabin?: string; newTotal?: number } | null;
 };
 
 type PaymentResponse = PaymentInfo & {
@@ -112,7 +113,9 @@ function StatusContent() {
   const refundId = typeof refund === 'string' ? refund : refund?._id ?? refund?.id;
   const bookingType = payment.bookingType
     ?? payment.type
-    ?? (payment.bookingModel === 'FlightBooking' ? 'flight' : payment.bookingModel === 'HotelBooking' ? 'hotel' : undefined);
+    ?? (payment.flightChange
+      ? 'flight change'
+      : payment.bookingModel === 'FlightBooking' ? 'flight' : payment.bookingModel === 'HotelBooking' ? 'hotel' : undefined);
   const booking = payment.booking;
   const bookingId = payment.bookingId ?? (typeof booking === 'string' ? booking : booking?._id ?? booking?.id);
   const canRetry = ['failed', 'expired'].includes(status);
@@ -149,6 +152,11 @@ function StatusContent() {
             <span className="text-slate-700">{new Date(payment.createdAt).toLocaleString()}</span>
           </div>
         )}
+        {payment.flightChange && (
+          <p className="rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+            Once this fare-difference payment succeeds, your booking will update to the new flight automatically.
+          </p>
+        )}
         {['pending', 'processing'].includes(status) && (
           <p className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">
             Waiting for payment confirmation... this page updates automatically.
@@ -177,7 +185,7 @@ function StatusContent() {
       )}
 
       <div className="mt-6 flex flex-wrap gap-3 text-sm font-semibold">
-        {bookingType === 'flight' && bookingId && typeof bookingId === 'string' && (
+        {(bookingType === 'flight' || payment.flightChange) && bookingId && typeof bookingId === 'string' && (
           <Link
             href={`/bookings/flights/${bookingId}`}
             className="rounded-xl bg-blue-600 px-4 py-2.5 text-white shadow-xs transition hover:bg-blue-700"

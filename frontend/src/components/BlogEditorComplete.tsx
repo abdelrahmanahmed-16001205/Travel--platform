@@ -22,7 +22,7 @@ function Editor({ idPromise }: Props) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tags, setTags] = useState('');
-  const [status, setStatus] = useState<'Draft' | 'Published'>('Draft');
+  const [status, setStatus] = useState<'Draft' | 'Published'>('Published');
   const [images, setImages] = useState<string[]>([]);
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [itineraryId, setItineraryId] = useState('');
@@ -91,7 +91,7 @@ function Editor({ idPromise }: Props) {
         await api(`/posts/${postId}/itinerary`, { method: 'PATCH', body: JSON.stringify({ itineraryId }) });
       else if (id)
         await api(`/posts/${postId}/itinerary`, { method: 'PATCH', body: JSON.stringify({ itineraryId: null }) });
-      router.push(`/blog/${postId}`);
+      router.push(status === 'Published' ? `/blog/${postId}` : '/blog/my');
     } catch (e) {
       setError(errorMessage(e));
     } finally {

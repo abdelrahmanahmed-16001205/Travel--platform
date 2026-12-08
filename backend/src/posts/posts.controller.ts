@@ -5,6 +5,7 @@ import { IsArray, IsIn, IsMongoId, IsOptional, IsString, MinLength } from 'class
 import { Model, Types } from 'mongoose';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard';
 import { Itinerary } from '../itineraries/itinerary.schema';
 import { Post } from './post.schema';
 import { User } from '../users/schemas/user.schema';
@@ -215,12 +216,25 @@ export class PostsController {
   }
 
   @Get(':id')
-  async getOne(@Param('id') id: string) {
-    const post = await this.posts.findOne({ _id: id, status: 'Published', hidden: false })
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: 'Read one post (PST-01)',
+    description: 'Published posts are public. Authors and admins can also read their own drafts; posts hidden by moderation stay private.',
+  })
+  async getOne(@Param('id') id: string, @CurrentUser() user?: { userId: string; role: string }) {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const post = await this.posts.findOne({ _id: id })
       .populate('authorId', 'name')
       .populate('itineraries', 'title countries startDate visibility days')
       .lean();
-    return post ? { ...post, comments: post.comments.filter((comment) => !comment.hidden) } : null;
+    if (!post) return null;
+    const authorRef = post.authorId as unknown as { _id?: unknown; id?: string } | string | null;
+    const authorId = String(typeof authorRef === 'object' && authorRef ? (authorRef._id ?? authorRef.id ?? '') : (authorRef ?? ''));
+    const isOwner = Boolean(user?.userId) && authorId === user?.userId;
+    const isAdmin = user?.role === 'admin';
+    const visible = post.hidden ? isAdmin : post.status === 'Published' || isOwner || isAdmin;
+    if (!visible) return null;
+    return { ...post, comments: post.comments.filter((comment) => !comment.hidden) };
   }
 
   @HttpPost(':id/itineraries')

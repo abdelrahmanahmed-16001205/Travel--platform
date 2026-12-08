@@ -8,11 +8,14 @@ import Loading from './Loading';
 import ErrorBox from './ErrorBox';
 import ReportButton from './ReportButton';
 import ConfirmDialog from './ConfirmDialog';
+import EmptyState from './EmptyState';
 type Comment = { _id: string; body: string; createdAt: string; userId?: { _id?: string; name?: string } | string };
 type Post = {
   _id: string;
   title: string;
   body: string;
+  status?: string;
+  hidden?: boolean;
   tags?: string[];
   images?: string[];
   likes?: string[];
@@ -24,7 +27,8 @@ type Post = {
 export default function BlogPostPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const [post, setPost] = useState<Post>();
+  const [post, setPost] = useState<Post | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [comment, setComment] = useState('');
   const [editing, setEditing] = useState('');
   const [editText, setEditText] = useState('');
@@ -32,19 +36,32 @@ export default function BlogPostPage() {
   const [confirm, setConfirm] = useState('');
   const [liked, setLiked] = useState(false);
   useEffect(() => {
-    void api<Post>(`/posts/${id}`)
+    setLoaded(false);
+    setError('');
+    void api<Post | null>(`/posts/${id}`)
       .then((p) => {
         setPost(p);
-        setLiked(Boolean(p.likes?.some((x) => String(x) === String(user?._id || user?.id))));
+        setLiked(Boolean(p?.likes?.some((x) => String(x) === String(user?._id || user?.id))));
       })
-      .catch((e) => setError(errorMessage(e)));
+      .catch((e) => setError(errorMessage(e)))
+      .finally(() => setLoaded(true));
   }, [id, user?._id, user?.id]);
   if (error) return <ErrorBox message={error} />;
-  if (!post) return <Loading />;
+  if (!loaded) return <Loading />;
+  if (!post) return <EmptyState text="This story is not available. It may have been removed, or it is a draft that only its author can read." />;
   const author = typeof post.authorId === 'object' ? post.authorId : undefined;
   const authorId = author?._id || (typeof post.authorId === 'string' ? post.authorId : '');
+  const isAuthor = Boolean(user) && String(user?._id || user?.id) === String(authorId);
   const own = (c: Comment) =>
     Boolean(user && String(typeof c.userId === 'object' ? c.userId._id : c.userId) === String(user._id || user.id));
+  const publish = async () => {
+    try {
+      await api(`/posts/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'Published' }) });
+      setPost({ ...post, status: 'Published' });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
   const toggleLike = async () => {
     try {
       await api(`/posts/${id}/like`, { method: liked ? 'DELETE' : 'POST' });
@@ -96,6 +113,11 @@ export default function BlogPostPage() {
         </Link>
         <div className="mt-5 flex items-start justify-between gap-3">
           <div>
+            {post.status === 'Draft' && (
+              <span className="mb-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                Draft
+              </span>
+            )}
             <h1 className="text-4xl font-bold tracking-tight">{post.title}</h1>
             <p className="mt-3 text-sm text-slate-500">
               By{' '}
@@ -105,9 +127,32 @@ export default function BlogPostPage() {
               · {new Date(post.createdAt).toLocaleDateString()}
             </p>
           </div>
-          <ReportButton contentType="post" contentId={id} />
+          <div className="flex items-center gap-4">
+            {isAuthor && (
+              <Link href={`/blog/${id}/edit`} className="text-sm font-semibold text-blue-600">
+                Edit
+              </Link>
+            )}
+            <ReportButton contentType="post" contentId={id} />
+          </div>
         </div>
       </div>
+      {isAuthor && post.status === 'Draft' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
+          <p className="text-sm font-medium text-amber-900">
+            Draft — only you can see this story. Publish it to share it with the community.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void publish()}
+              className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Publish now
+            </button>
+          </div>
+        </div>
+      )}
       {post.images?.length ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {post.images.map((x) => (
@@ -135,18 +180,24 @@ export default function BlogPostPage() {
             <p className="text-sm text-slate-600">{itinerary.countries?.join(', ')}</p>
           </Link>
         ))}
-        <div className="mt-6 flex items-center gap-4 border-t pt-4">
-          <button
-            type="button"
-            onClick={() => void toggleLike()}
-            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
-          >
-            {liked ? '♥ Liked' : '♡ Like'} · {post.likes?.length || 0}
-          </button>
-        </div>
+        {post.status === 'Published' ? (
+          <div className="mt-6 flex items-center gap-4 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={() => void toggleLike()}
+              className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {liked ? '♥ Liked' : '♡ Like'} · {post.likes?.length || 0}
+            </button>
+          </div>
+        ) : (
+          <p className="mt-6 border-t border-slate-100 pt-4 text-sm text-slate-500">
+            Likes and comments are available after this story is published.
+          </p>
+        )}
       </div>
       {error && <ErrorBox message={error} />}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {post.status === 'Published' ? <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-xl font-bold">Comments ({post.comments?.length || 0})</h2>
         {user && (
           <div className="mt-4 flex gap-2">
@@ -213,7 +264,7 @@ export default function BlogPostPage() {
             </div>
           ))}
         </div>
-      </section>
+      </section> : null}
       <ConfirmDialog
         open={Boolean(confirm)}
         title="Delete this comment?"

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/itinerary';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -55,6 +55,16 @@ type PaymentIntentResponse = {
     _id?: string;
     id?: string;
   };
+};
+
+type FlightChangeQuote = {
+  previousFlight: string;
+  newFlight: string;
+  previousCabin: string;
+  cabin: string;
+  previousTotal: number;
+  newTotal: number;
+  priceDifference: number;
 };
 
 function PolicyView({ data }: { data: PolicyResponse | null }) {
@@ -200,7 +210,9 @@ function PolicyView({ data }: { data: PolicyResponse | null }) {
 function PaymentContent() {
   const { type, id } = useParams<{ type: string; id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [policies, setPolicies] = useState<PolicyResponse | null>(null);
+  const [changeQuote, setChangeQuote] = useState<FlightChangeQuote | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -208,24 +220,45 @@ function PaymentContent() {
   const [intent, setIntent] = useState<{ clientSecret: string; paymentId: string } | null>(null);
 
   useEffect(() => {
+    if (type === 'flight-change') {
+      const flightId = searchParams.get('flightId') ?? '';
+      const cabin = searchParams.get('cabin') ?? '';
+      const query = new URLSearchParams({ flightId, cabin });
+      api<FlightChangeQuote>(`/payments/flight-change-quote/${id}?${query}`)
+        .then(setChangeQuote)
+        .catch((e) => setError(errorMessage(e)))
+        .finally(() => setLoading(false));
+      return;
+    }
     api<PolicyResponse>(`/bookings/${type}/${id}/policies`)
       .then(setPolicies)
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
-  }, [type, id]);
+  }, [type, id, searchParams]);
 
   const startPayment = async () => {
     setError('');
     setBusy(true);
     try {
-      await api(`/bookings/${type}/${id}/accept-policies`, {
-        method: 'POST',
-        body: JSON.stringify({ confirm: true }),
-      });
-      const res = await api<PaymentIntentResponse>('/payments', {
-        method: 'POST',
-        body: JSON.stringify({ bookingType: type, bookingId: id }),
-      });
+      let res: PaymentIntentResponse;
+      if (type === 'flight-change') {
+        res = await api<PaymentIntentResponse>(`/payments/flight-change-intent/${id}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            flightId: searchParams.get('flightId'),
+            cabin: searchParams.get('cabin'),
+          }),
+        });
+      } else {
+        await api(`/bookings/${type}/${id}/accept-policies`, {
+          method: 'POST',
+          body: JSON.stringify({ confirm: true }),
+        });
+        res = await api<PaymentIntentResponse>('/payments', {
+          method: 'POST',
+          body: JSON.stringify({ bookingType: type, bookingId: id }),
+        });
+      }
       const clientSecret = res.clientSecret ?? res.client_secret ?? res.payment?.clientSecret;
       const paymentId = res.paymentId ?? res.payment?._id ?? res.payment?.id ?? res._id ?? res.id;
       if (!clientSecret || !paymentId) throw new Error('Payment could not be started. Please try again.');
@@ -242,7 +275,9 @@ function PaymentContent() {
   return (
     <div className="mx-auto max-w-2xl animate-fade-in">
       <div className="mb-6">
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Complete your {type} booking</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          {type === 'flight-change' ? 'Complete your flight change' : `Complete your ${type} booking`}
+        </h1>
         <div className="mt-4 flex items-center gap-3 text-sm">
           <span className={`rounded-full px-3 py-1 font-semibold ${!intent ? 'bg-blue-600 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
             1. Review Policies
@@ -258,8 +293,25 @@ function PaymentContent() {
 
       {!intent ? (
         <div className="mt-4 flex flex-col gap-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">1. Review and accept policies</h2>
-          <PolicyView data={policies} />
+          <h2 className="text-lg font-bold text-slate-900">
+            {type === 'flight-change' ? '1. Review the fare difference' : '1. Review and accept policies'}
+          </h2>
+          {type === 'flight-change' && changeQuote ? (
+            <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm">
+              <p className="font-semibold text-slate-900">
+                {changeQuote.previousFlight} ({changeQuote.previousCabin}) → {changeQuote.newFlight} ({changeQuote.cabin})
+              </p>
+              <div className="flex justify-between text-slate-600">
+                <span>Current booking total</span><span>{formatMoney(changeQuote.previousTotal, 'USD')}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>New flight total</span><span>{formatMoney(changeQuote.newTotal, 'USD')}</span>
+              </div>
+              <div className="flex justify-between border-t border-blue-200 pt-3 font-bold text-blue-800">
+                <span>Additional payment due</span><span>{formatMoney(changeQuote.priceDifference, 'USD')}</span>
+              </div>
+            </div>
+          ) : <PolicyView data={policies} />}
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-700 transition hover:bg-slate-100">
             <input
               type="checkbox"
@@ -267,11 +319,15 @@ function PaymentContent() {
               onChange={(e) => setAccepted(e.target.checked)}
               className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
             />
-            <span>I have read and accept the cancellation, refund, and baggage/stay policies.</span>
+            <span>
+              {type === 'flight-change'
+                ? 'I agree to pay the fare difference and change my flight.'
+                : 'I have read and accept the cancellation, refund, and baggage/stay policies.'}
+            </span>
           </label>
           <button
             onClick={startPayment}
-            disabled={!accepted || busy}
+            disabled={!accepted || busy || (type === 'flight-change' && !changeQuote)}
             className="rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? 'Preparing checkout...' : 'Accept and continue to payment →'}

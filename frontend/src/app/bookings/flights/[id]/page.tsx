@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatMoney, toDateInput } from '@/lib/itinerary';
@@ -36,14 +36,20 @@ type ChangeResult = {
   priceDifference: number;
 };
 
+type ChangeQuote = ChangeResult & { newFlightId: string; previousFlightId: string; previousCabin: string; seats: number };
+
+type DestinationAirport = { cityId?: string; countryCode?: string; city?: string };
+
 const field = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20';
 const secondaryButton = 'rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 function BookingDetailContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const bookingId = Array.isArray(params.id) ? params.id[0] : params.id;
 
   const [booking, setBooking] = useState<FlightBooking | null>(null);
+  const [destination, setDestination] = useState<DestinationAirport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -73,6 +79,15 @@ function BookingDetailContent() {
     try {
       const res = await api<FlightBooking>(`/flight-bookings/${bookingId}`);
       setBooking(res);
+      const currentFlight = flightOf(res);
+      if (currentFlight?.arrivalAirport) {
+        try {
+          const airport = await api<DestinationAirport>(`/airports/${encodeURIComponent(currentFlight.arrivalAirport)}`);
+          setDestination(airport);
+        } catch {
+          setDestination(null);
+        }
+      } else setDestination(null);
       setError('');
     } catch (e: unknown) {
       setError(errorMessage(e));
@@ -221,6 +236,13 @@ function BookingDetailContent() {
     setChangeBusy(true);
     setError('');
     try {
+      const quoteQuery = new URLSearchParams({ flightId: changeFlightId, cabin: changeCabin });
+      const quote = await api<ChangeQuote>(`/payments/flight-change-quote/${bookingId}?${quoteQuery}`);
+      if (quote.priceDifference > 0) {
+        const paymentQuery = new URLSearchParams({ flightId: changeFlightId, cabin: changeCabin });
+        router.push(`/payment/flight-change/${bookingId}?${paymentQuery}`);
+        return;
+      }
       const res = await api<{ change: ChangeResult; message: string }>(`/flight-bookings/${bookingId}/change`, {
         method: 'POST',
         body: JSON.stringify({ newFlightId: changeFlightId, cabin: changeCabin, confirm: true }),
@@ -299,6 +321,23 @@ function BookingDetailContent() {
             </Link>
           )}
         </div>
+      )}
+
+      {confirmed && flight && destination?.countryCode && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+          <div>
+            <h2 className="font-semibold text-slate-900">Make it a complete trip</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Find a place to stay near {destination.city || flight.arrivalAirport}.
+            </p>
+          </div>
+          <Link
+            href={`/hotels?country=${encodeURIComponent(destination.countryCode)}${destination.cityId ? `&city=${encodeURIComponent(destination.cityId)}` : ''}`}
+            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+          >
+            Browse hotels in {destination.city || flight.arrivalAirport} →
+          </Link>
+        </section>
       )}
 
       <section className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
@@ -564,7 +603,7 @@ function BookingDetailContent() {
                     disabled={changeBusy || !changeCabin}
                     className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {changeBusy ? 'Changing...' : 'Confirm flight change'}
+                    {changeBusy ? 'Calculating fare...' : 'Review fare & continue →'}
                   </button>
                 </div>
               )}

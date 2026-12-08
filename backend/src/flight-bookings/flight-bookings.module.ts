@@ -8,6 +8,7 @@ import { FlightBookingsController } from './flight-bookings.controller';
 import { FlightBooking, FlightBookingSchema } from './flight-booking.schema';
 import { FlightBookingsService } from './flight-bookings.service';
 import { PaymentsModule } from '../payments/payments.module';
+import { Payment, PaymentSchema } from '../payments/payment.schema';
 
 @Module({
   imports: [MongooseModule.forFeature([
@@ -15,6 +16,7 @@ import { PaymentsModule } from '../payments/payments.module';
     { name: FlightBooking.name, schema: FlightBookingSchema },
     { name: Notification.name, schema: NotificationSchema },
     { name: User.name, schema: UserSchema },
+    { name: Payment.name, schema: PaymentSchema },
   ]), PaymentsModule, MailModule],
   controllers: [FlightBookingsController],
   providers: [FlightBookingsService],
