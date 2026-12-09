@@ -1,17 +1,20 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { Model } from 'mongoose';
-import { Airport } from './reference.schema';
+import { Airport, ReferenceValue } from './reference.schema';
 
 type CsvRow = Record<string, string>;
+type CurrencyValue = { code: string; name: string; symbol: string };
 @Injectable()
 export class ReferenceDataService implements OnModuleInit {
   private readonly airportsByCode = new Map<string, Omit<Airport, '_id'>>();
+  private currencies: CurrencyValue[] = [];
 
   constructor(
     @InjectModel(Airport.name) private readonly airports: Model<Airport>,
+    @Optional() @InjectModel(ReferenceValue.name) private readonly referenceValues?: Model<ReferenceValue>,
   ) {}
 
   async onModuleInit() {
@@ -26,7 +29,12 @@ export class ReferenceDataService implements OnModuleInit {
       if (!code || !cityId || !countryCode || !name || !timeZone) {
         throw new Error('Each airports.csv row needs iata_code, name, city_id, country_code, and time_zone');
       }
-      const airport = { code, name, city: cityId, country: countryCode, cityId, countryCode, timeZone };
+      const latitude = Number(this.first(row, 'latitude', 'lat'));
+      const longitude = Number(this.first(row, 'longitude', 'lon', 'lng'));
+      const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude) && this.first(row, 'latitude', 'lat')
+        ? { latitude, longitude }
+        : {};
+      const airport = { code, name, city: cityId, country: countryCode, cityId, countryCode, timeZone, ...coordinates };
       this.airportsByCode.set(code, airport);
       return airport;
     });
@@ -35,6 +43,23 @@ export class ReferenceDataService implements OnModuleInit {
     await this.airports.bulkWrite(airportSeed.map((airport) => ({
       updateOne: { filter: { code: airport.code }, update: { $set: airport }, upsert: true },
     })), { ordered: false });
+
+    const currencyRows = this.readDataset(directory, 'currencies.csv');
+    this.currencies = currencyRows.map((row) => {
+      const code = this.first(row, 'code', 'currency_code').toUpperCase();
+      const name = this.first(row, 'name');
+      if (!code || !name) throw new Error('Each currencies.csv row needs code and name');
+      return { code, name, symbol: this.first(row, 'symbol') };
+    });
+    if (this.referenceValues && this.currencies.length) {
+      await this.referenceValues.bulkWrite(this.currencies.map((currency) => ({
+        updateOne: {
+          filter: { category: 'currency', code: currency.code },
+          update: { $set: { category: 'currency', code: currency.code, name: currency.name } },
+          upsert: true,
+        },
+      })), { ordered: false });
+    }
   }
 
   listAirports(search = '') {
@@ -48,7 +73,10 @@ export class ReferenceDataService implements OnModuleInit {
     return this.airportsByCode.get(code.trim().toUpperCase()) ?? null;
   }
 
-  listValues(_category: string) { return []; }
+  listValues(category: string) {
+    if (category === 'currency') return this.currencies;
+    return [];
+  }
 
   listAirportCityIds() { return [...new Set([...this.airportsByCode.values()].map((airport) => airport.cityId))].sort(); }
   listAirportCountryCodes() { return [...new Set([...this.airportsByCode.values()].map((airport) => airport.countryCode))].sort(); }

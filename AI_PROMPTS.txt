@@ -1,6 +1,20 @@
-AI Prompt Log - Travel Platform (Milestone 1)
+AI Prompt Log - Travel Platform (Milestone 2)
 
 ================================================
+
+Date: 2026-12-09
+Student: Abdel (Member 1 - Team Leader)
+Tool: OpenCode
+Related Requirement: GEN-08, Section 11
+Prompt:
+Make sure the project is ready for submission against the supplied Software
+Project I project-description PDF. Audit the repository deliverables, setup,
+tests and reference-data requirements.
+How the output was used:
+Used the audit to refresh verified test counts and add a submission-readiness
+checklist. The review identified missing official reference datasets and the
+authoritative requirements workbook; neither was fabricated or substituted.
+===============================================
 Date: 2026-11-20
 Student: Abdel (Member 1 - Team Leader)
 Tool: OpenCode

@@ -26,6 +26,19 @@ export class UsersService {
     return this.users.create(values);
   }
 
+  /**
+   * ACC-06: record activity for an authenticated request, throttled to once a
+   * minute so ordinary browsing does not write to the database on every call.
+   */
+  async touch(id: string) {
+    if (!Types.ObjectId.isValid(id)) return;
+    const cutoff = new Date(Date.now() - 60_000);
+    await this.users.updateOne(
+      { _id: id, $or: [{ lastActivityAt: { $exists: false } }, { lastActivityAt: { $lt: cutoff } }] },
+      { $set: { lastActivityAt: new Date() } },
+    ).catch(() => undefined);
+  }
+
   async update(id: string, changes: { name?: string; phone?: string; preferredCurrency?: string }) {
     const user = await this.byId(id);
     for (const field of ['name', 'phone', 'preferredCurrency'] as const) {
@@ -46,6 +59,7 @@ export class UsersService {
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
       emailVerified: user.emailVerified !== false,
+      assignedProviderId: user.assignedProviderId?.toString(),
       createdAt: (user as UserDocument & { createdAt?: Date }).createdAt,
     };
   }

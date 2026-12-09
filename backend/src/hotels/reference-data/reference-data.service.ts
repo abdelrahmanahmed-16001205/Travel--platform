@@ -6,9 +6,11 @@ import { Model } from 'mongoose';
 import { Airport } from './reference.schema';
 
 type CsvRow = Record<string, string>;
+type CurrencyValue = { code: string; name: string; symbol: string };
 @Injectable()
 export class ReferenceDataService implements OnModuleInit {
   private readonly airportsByCode = new Map<string, Omit<Airport, '_id'>>();
+  private currencies: CurrencyValue[] = [];
 
   constructor(
     @InjectModel(Airport.name) private readonly airports: Model<Airport>,
@@ -35,6 +37,13 @@ export class ReferenceDataService implements OnModuleInit {
     await this.airports.bulkWrite(airportSeed.map((airport) => ({
       updateOne: { filter: { code: airport.code }, update: { $set: airport }, upsert: true },
     })), { ordered: false });
+
+    this.currencies = this.readDataset(directory, 'currencies.csv').map((row) => {
+      const code = this.first(row, 'code', 'currency_code').toUpperCase();
+      const name = this.first(row, 'name');
+      if (!code || !name) throw new Error('Each currencies.csv row needs code and name');
+      return { code, name, symbol: this.first(row, 'symbol') };
+    });
   }
 
   listAirports(search = '') {
@@ -48,7 +57,10 @@ export class ReferenceDataService implements OnModuleInit {
     return this.airportsByCode.get(code.trim().toUpperCase()) ?? null;
   }
 
-  listValues(_category: string) { return []; }
+  listValues(category: string) {
+    if (category === 'currency') return this.currencies;
+    return [];
+  }
 
   listAirportCityIds() { return [...new Set([...this.airportsByCode.values()].map((airport) => airport.cityId))].sort(); }
   listAirportCountryCodes() { return [...new Set([...this.airportsByCode.values()].map((airport) => airport.countryCode))].sort(); }

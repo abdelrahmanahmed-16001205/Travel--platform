@@ -1,7 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder, OpenAPIObject, SchemaObject } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import { join } from 'path';
 import 'dotenv/config';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
@@ -256,8 +258,10 @@ const PUBLIC_OPERATIONS = new Set<string>([
   'ExchangeRatesController_convert',
   'ExchangeRatesController_currencies',
   'ExchangeRatesController_latest',
+  'FlightsController_calendar',
   'FlightsController_details',
   'FlightsController_search',
+  'FlightsController_seatMap',
   'HotelsController_getDetails',
   'HotelsController_search',
   'ReferenceDataController_airports',
@@ -308,12 +312,17 @@ function applySecurity(document: OpenAPIObject) {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new ApiExceptionFilter());
-  app.enableCors({ origin: 'http://localhost:3000', credentials: true });
+  const corsOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: corsOrigins, credentials: true });
 
   const config = new DocumentBuilder()
     .setTitle('Travel Platform API')
@@ -346,6 +355,6 @@ async function bootstrap() {
     },
   });
 
-  await app.listen(3001);
+  await app.listen(Number(process.env.PORT) || 3001);
 }
 void bootstrap();

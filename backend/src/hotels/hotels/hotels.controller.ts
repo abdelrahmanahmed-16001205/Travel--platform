@@ -453,7 +453,13 @@ export class HotelsController {
     }
 
     const filter: Record<string, unknown> = { active: true, 'rooms.active': true };
-    if (city) filter.city = new RegExp(this.escapeRegex(city), 'i');
+    if (city) {
+      const airport = this.referenceData.findAirport(city);
+      const cityPattern = airport
+        ? `^(${this.escapeRegex(city)}|${this.escapeRegex(airport.cityId)})$`
+        : this.escapeRegex(city);
+      filter.city = new RegExp(cityPattern, 'i');
+    }
     if (country) filter.country = new RegExp(this.escapeRegex(country), 'i');
     const hotels = await this.hotels.find(filter).lean();
     const blockedRooms = new Set<string>();

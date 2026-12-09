@@ -9,6 +9,8 @@ export class Airport {
   @Prop({ required: true, trim: true, index: true }) cityId: string;
   @Prop({ required: true, trim: true, index: true }) countryCode: string;
   @Prop({ required: true }) timeZone: string;
+  @Prop() latitude?: number;
+  @Prop() longitude?: number;
 }
 
 export const AirportSchema = SchemaFactory.createForClass(Airport);

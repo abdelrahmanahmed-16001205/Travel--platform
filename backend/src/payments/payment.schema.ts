@@ -12,6 +12,13 @@ export class Payment {
   @Prop({ type: String, enum: ['Pending', 'Succeeded', 'Failed', 'Refunded'], default: 'Pending' }) status: string;
   @Prop({ type: String, enum: ['Pending', 'Refunded', 'Failed'] }) refundStatus?: string;
   @Prop() stripeRefundId?: string;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Flight' }) changeFlightId?: Types.ObjectId;
+  @Prop() changeCabin?: string;
+  @Prop() changePreviousFlightId?: Types.ObjectId;
+  @Prop() changePreviousCabin?: string;
+  @Prop() changeNewTotal?: number;
+  @Prop({ min: 1 }) changeSeats?: number;
+  @Prop({ type: Date }) changeHoldExpiresAt?: Date;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

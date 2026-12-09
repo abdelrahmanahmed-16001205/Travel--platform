@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, ConflictException, Controller, Get, Header, NotFoundException,
-  Param, Patch, Post, Query, UseGuards,
+  Optional, Param, Patch, Post, Query, UseGuards,
 } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { Connection, Model, Types } from 'mongoose';
 import { Flight } from './flight.schema';
+import { FlightScheduleService } from './flight-schedule.service';
 import { Airline } from '../airlines/airline.schema';
 import { ReferenceDataService } from '../reference-data/reference-data/reference-data.service';
 import { FlightBooking } from '../flight-bookings/flight-booking.schema';
@@ -104,7 +105,21 @@ export class FlightsController {
     @InjectModel(Notification.name) private readonly notifications: Model<Notification>,
     private readonly referenceData: ReferenceDataService,
     private readonly payments: PaymentsService,
+    @Optional() private readonly schedule?: FlightScheduleService,
   ) {}
+
+  @Get()
+  @ApiOperation({ summary: "List the signed-in moderator's airline flights (FLT-04)" })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.AIRLINE_MODERATOR)
+  async list(@CurrentUser() actor: { userId: string }) {
+    const airline = await this.airlines.findOne({ ownerId: actor.userId });
+    if (!airline) return [];
+    return this.flights.find({ airlineId: airline._id })
+      .populate('airlineId', 'name code logoUrl')
+      .sort({ departureAt: 1 })
+      .lean();
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -352,7 +367,7 @@ export class FlightsController {
     ].join(' '),
   })
   async search(@Query() query: FlightSearchQuery) {
-    const { departureAirport, arrivalAirport, date, cabin } = query;
+    const { departureAirport, arrivalAirport, date } = query;
     if (departureAirport?.toUpperCase() === arrivalAirport?.toUpperCase()) {
       throw new BadRequestException('Choose two different airports');
     }
@@ -405,6 +420,128 @@ export class FlightsController {
     };
   }
 
+  @Get('calendar')
+  @ApiOperation({
+    summary: 'Preview lowest fares and flight counts across a multi-day date window',
+    description: 'Returns daily flight counts and lowest economy/cabin prices for a route over up to 14 days.',
+  })
+  async calendar(
+    @Query('departureAirport') departureAirport?: string,
+    @Query('arrivalAirport') arrivalAirport?: string,
+    @Query('startDate') startDate?: string,
+    @Query('days') daysParam = '7',
+    @Query('cabin') cabin?: string,
+  ) {
+    if (!departureAirport || !arrivalAirport || !startDate) {
+      throw new BadRequestException('Provide departureAirport, arrivalAirport and startDate');
+    }
+    if (departureAirport.toUpperCase() === arrivalAirport.toUpperCase()) {
+      throw new BadRequestException('Choose two different airports');
+    }
+    this.assertDate(startDate, 'start date');
+    const origin = this.referenceData.findAirport(departureAirport);
+    const destination = this.referenceData.findAirport(arrivalAirport);
+    if (!origin || !destination) throw new BadRequestException('Choose airports from the airport list');
+
+    const totalDays = Math.min(14, Math.max(1, Number(daysParam) || 7));
+    const dates = Array.from({ length: totalDays }, (_, index) => {
+      const d = new Date(`${startDate}T00:00:00.000Z`);
+      d.setUTCDate(d.getUTCDate() + index);
+      return d.toISOString().slice(0, 10);
+    });
+
+    await Promise.all(
+      dates.map((day) => this.schedule?.ensureRouteDateFlights(origin.code, destination.code, day, origin.timeZone)),
+    );
+
+    const dayRanges = dates.map((day) => ({ day, ...localDayRange(day, origin.timeZone) }));
+    const windowStart = dayRanges[0].start;
+    const windowEnd = dayRanges[dayRanges.length - 1].end;
+
+    const flights = await this.flights.find({
+      departureAirport: origin.code,
+      arrivalAirport: destination.code,
+      departureAt: { $gte: windowStart, $lt: windowEnd },
+      status: 'Scheduled',
+    }).populate({ path: 'airlineId', match: { active: true }, select: 'name code' }).lean();
+
+    const activeFlights = flights.filter((f) => Boolean(f.airlineId));
+
+    return {
+      departureAirport: origin.code,
+      arrivalAirport: destination.code,
+      days: dayRanges.map(({ day, start, end }) => {
+        const dayFlights = activeFlights.filter((f) => f.departureAt >= start && f.departureAt < end);
+        const fares = dayFlights.flatMap((f) =>
+          f.cabins
+            .filter((c) => (!cabin || c.category === cabin) && c.seats - c.bookedSeats - c.heldSeats > 0)
+            .map((c) => c.price),
+        );
+        return {
+          date: day,
+          flightCount: dayFlights.length,
+          lowestPrice: fares.length ? Math.min(...fares) : null,
+        };
+      }),
+    };
+  }
+
+  @Get(':id/seat-map')
+  @ApiOperation({
+    summary: 'Preview the live aircraft seat map across all cabins of a flight',
+  })
+  async seatMap(@Param('id') id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Enter a valid flight id');
+    const flight = await this.flights.findById(id).lean();
+    if (!flight) throw new NotFoundException('Flight not found');
+
+    const activeBookings = await this.bookings.find({
+      flightId: flight._id,
+      seatNumbers: { $exists: true, $ne: [] },
+      $or: [
+        { status: 'Confirmed' },
+        { status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } },
+      ],
+    }).select('cabin seatNumbers').lean();
+
+    const takenByCabin = new Map<string, Set<string>>();
+    for (const booking of activeBookings) {
+      const set = takenByCabin.get(booking.cabin) ?? new Set<string>();
+      for (const seat of booking.seatNumbers ?? []) set.add(seat);
+      takenByCabin.set(booking.cabin, set);
+    }
+
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const cabins = flight.cabins.map((cabin) => {
+      const allSeats = Array.from(
+        { length: cabin.seats },
+        (_, index) => `${Math.floor(index / 6) + 1}${letters[index % 6]}`,
+      );
+      const takenSet = takenByCabin.get(cabin.category) ?? new Set<string>();
+      const taken = allSeats.filter((s) => takenSet.has(s));
+      const available = allSeats.filter((s) => !takenSet.has(s));
+      return {
+        category: cabin.category,
+        price: cabin.price,
+        seats: cabin.seats,
+        seatsRemaining: Math.max(0, cabin.seats - cabin.bookedSeats - cabin.heldSeats),
+        freeBags: cabin.freeBags,
+        bagWeightKg: cabin.bagWeightKg,
+        allSeats,
+        taken,
+        available,
+      };
+    });
+
+    return {
+      flightId: String(flight._id),
+      flightNumber: flight.flightNumber,
+      departureAirport: flight.departureAirport,
+      arrivalAirport: flight.arrivalAirport,
+      cabins,
+    };
+  }
+
   @Get(':id')
   async details(@Param('id') id: string) {
     const flight = await this.flights.findById(id).populate('airlineId', 'name code logoUrl').lean();
@@ -445,6 +582,7 @@ export class FlightsController {
     seatsRequired: number,
     timeZone: string,
   ) {
+    await this.schedule?.ensureRouteDateFlights(from, to, date, timeZone);
     const { start, end } = localDayRange(date, timeZone);
     const flights = await this.flights.find({
       departureAirport: from.toUpperCase(),

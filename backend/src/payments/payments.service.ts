@@ -25,8 +25,25 @@ export class PaymentsService {
 
   async refundBooking(bookingModel: 'FlightBooking' | 'HotelBooking', bookingId: string, amount: number) {
     if (amount <= 0) return { refundStatus: 'Not applicable' };
-    if (!this.stripe) throw new ServiceUnavailableException('Refund processing is not configured');
-    const payment = await this.payments.findOne({ bookingModel, bookingId, status: 'Succeeded' });
+    const payment = typeof this.payments?.findOne === 'function'
+      ? await this.payments.findOne({ bookingModel, bookingId, status: 'Succeeded' })
+      : null;
+
+    if (!this.stripe) {
+      if (process.env.NODE_ENV !== 'production' && payment?.stripePaymentId?.startsWith('demo_')) {
+        if (Math.round(amount * 100) > payment.amount) {
+          throw new BadRequestException('The refund amount exceeds the amount paid');
+        }
+        if (payment.refundStatus === 'Pending' || payment.refundStatus === 'Refunded') {
+          return { refundStatus: payment.refundStatus, refundId: payment.stripeRefundId };
+        }
+        payment.refundStatus = 'Refunded';
+        payment.stripeRefundId = `re_demo_${Date.now()}`;
+        await payment.save();
+        return { refundStatus: payment.refundStatus, refundId: payment.stripeRefundId };
+      }
+      throw new ServiceUnavailableException('Refund processing is not configured');
+    }
     if (!payment) throw new ServiceUnavailableException('No successful payment was found for this booking');
     if (Math.round(amount * 100) > payment.amount) {
       throw new BadRequestException('The refund amount exceeds the amount paid');

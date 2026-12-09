@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="bay" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#bay)"/>
+  <path d="M90 290 Q140 160 220 290 Z" fill="#ffffff" opacity="0.92"/>
+  <path d="M180 290 Q245 140 315 290 Z" fill="#f8fafc"/>
+  <rect x="405" y="135" width="290" height="165" rx="14" fill="#ffffff"/>
+  <rect x="385" y="115" width="330" height="26" rx="8" fill="#1e293b"/>
+  <g fill="#38bdf8" opacity="0.7">
+    <rect x="430" y="160" width="52" height="38" rx="6"/><rect x="500" y="160" width="52" height="38" rx="6"/><rect x="570" y="160" width="52" height="38" rx="6"/>
+    <rect x="430" y="215" width="52" height="38" rx="6"/><rect x="500" y="215" width="52" height="38" rx="6"/><rect x="570" y="215" width="52" height="38" rx="6"/>
+  </g>
+  <rect x="0" y="295" width="800" height="205" fill="url(#water)"/>
+  <g stroke="#bae6fd" stroke-width="2" opacity="0.45">
+    <line x1="120" y1="345" x2="360" y2="345"/><line x1="420" y1="380" x2="710" y2="380"/><line x1="180" y1="425" x2="540" y2="425"/>
+  </g>
+</svg>

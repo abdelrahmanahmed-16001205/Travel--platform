@@ -19,6 +19,8 @@ import { MailService } from '../mail/mail.service';
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
+/** ACC-06: an authenticated session with no request for this long must log in again. */
+const IDLE_SESSION_TIMEOUT = 30 * 60 * 1000;
 const VERIFICATION_TTL = 24 * 60 * 60 * 1000;
 const RESET_TTL = 60 * 60 * 1000;
 
@@ -54,6 +56,15 @@ export class AuthService {
     if (user.emailVerified !== false) throw new BadRequestException('This email address is already verified');
     const token = await this.issueVerification(user);
     return { message: 'A verification link has been sent to your email address', ...this.devToken(token) };
+  }
+
+  async resendVerificationByEmail(email: string) {
+    const generic = { message: 'If that account exists and is unverified, a verification link has been sent.' };
+    if (!email?.trim()) throw new BadRequestException('Enter your email address');
+    const user = await this.users.findOne({ email: email.trim().toLowerCase(), status: 'active' });
+    if (!user || user.emailVerified !== false) return generic;
+    const token = await this.issueVerification(user);
+    return { ...generic, ...this.devToken(token) };
   }
 
   async confirmEmail(token: string) {
@@ -154,6 +165,12 @@ export class AuthService {
         throw new UnauthorizedException('Session expired');
       }
       if (user.status !== 'active') throw new UnauthorizedException('Account is not active');
+      if (user.lastActivityAt && Date.now() - user.lastActivityAt.getTime() > IDLE_SESSION_TIMEOUT) {
+        user.refreshTokenHash = undefined;
+        user.lastActivityAt = undefined;
+        await user.save();
+        throw new UnauthorizedException('Session expired after 30 minutes of inactivity');
+      }
       return this.issueTokens(user.id, user.role, user.mustChangePassword);
     } catch {
       throw new UnauthorizedException('Session expired');
@@ -254,6 +271,7 @@ export class AuthService {
     );
     const user = await this.usersService.byId(userId, true);
     user.refreshTokenHash = await bcrypt.hash(refreshToken, 12);
+    user.lastActivityAt = new Date();
     await user.save();
     const accessToken = await this.jwt.signAsync({ sub: userId, role, mustChangePassword }, { expiresIn: '30m' });
     return { accessToken, refreshToken, user: this.usersService.safeView(user) };

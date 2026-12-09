@@ -165,7 +165,7 @@ export class ItinerariesController {
       ...itinerary,
       days,
       budgetSummary: this.budgetSummary(days),
-      ...(currency ? { convertedBudget: await this.convertedBudget(days, currency) } : {}),
+      ...(currency ? { convertedBudget: await this.convertedBudget(days, currency, itinerary.linkedBookings) } : {}),
       cityGroups: this.cityGroups(days),
     };
   }
@@ -188,7 +188,7 @@ export class ItinerariesController {
       itineraryId: String((itinerary as unknown as { _id: unknown })._id),
       requestedCurrency: this.exchangeRates.validateCode(currency, 'Target currency'),
       byCurrency: this.budgetSummary(days),
-      ...(await this.convertedBudget(days, currency)),
+      ...(await this.convertedBudget(days, currency, itinerary.linkedBookings)),
     };
   }
 
@@ -730,7 +730,11 @@ export class ItinerariesController {
    * Convert every itinerary cost into one currency using the backend FX gateway,
    * then return both the overall total and a per-category/per-day breakdown.
    */
-  private async convertedBudget(days: Itinerary['days'], currencyInput: string) {
+  private async convertedBudget(
+    days: Itinerary['days'],
+    currencyInput: string,
+    linkedBookings?: Itinerary['linkedBookings'],
+  ) {
     const currency = this.exchangeRates.validateCode(currencyInput, 'Target currency');
     const amounts: { category: string; amount: number; from: string; day: number }[] = [];
     days.forEach((day) => {
@@ -740,6 +744,26 @@ export class ItinerariesController {
       });
       day.transport.forEach((entry) => amounts.push({ category: 'Intercity transport', amount: entry.amount, from: entry.currency, day: day.number }));
     });
+
+    if (linkedBookings?.length) {
+      const flightIds = linkedBookings.filter((l) => l.type === 'flight').map((l) => l.bookingId);
+      const hotelIds = linkedBookings.filter((l) => l.type === 'hotel').map((l) => l.bookingId);
+      const [flights, hotels] = await Promise.all([
+        flightIds.length
+          ? this.flightBookings.find({ _id: { $in: flightIds }, status: { $nin: ['Cancelled', 'Expired'] } }).select('total').lean()
+          : [],
+        hotelIds.length
+          ? this.hotelBookings.find({ _id: { $in: hotelIds }, status: { $nin: ['Cancelled', 'Expired'] } }).select('total').lean()
+          : [],
+      ]);
+      flights.forEach((b) => {
+        if (b.total > 0) amounts.push({ category: 'Flight bookings', amount: b.total, from: 'USD', day: 0 });
+      });
+      hotels.forEach((b) => {
+        if (b.total > 0) amounts.push({ category: 'Hotel bookings', amount: b.total, from: 'USD', day: 0 });
+      });
+    }
+
     const converted = await Promise.all(amounts.map(async (entry) => ({
       ...entry,
       ...(await this.exchangeRates.convert(entry.amount, entry.from, currency)),
@@ -748,7 +772,9 @@ export class ItinerariesController {
     const byDay: Record<number, number> = {};
     for (const entry of converted) {
       categories[entry.category] = (categories[entry.category] ?? 0) + entry.result;
-      byDay[entry.day] = (byDay[entry.day] ?? 0) + entry.result;
+      if (entry.day > 0) {
+        byDay[entry.day] = (byDay[entry.day] ?? 0) + entry.result;
+      }
     }
     return {
       currency,

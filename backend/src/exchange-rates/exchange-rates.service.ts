@@ -1,7 +1,10 @@
 import {
-  BadRequestException, Injectable, Logger, ServiceUnavailableException,
+  BadRequestException, Injectable, Logger, Optional, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { FxRateCache } from './fx-rate-cache.schema';
 
 type FxLatestResponse = {
   success?: boolean;
@@ -37,11 +40,15 @@ export class ExchangeRatesService {
   private readonly logger = new Logger(ExchangeRatesService.name);
   private readonly cache = new Map<string, CachedRates>();
   private readonly baseUrl = 'https://api.fxratesapi.com';
-  private readonly ttlMs = 30 * 60 * 1000;
+  /** ITN-18: refresh once per day; the snapshot is persisted in MongoDB. */
+  private readonly ttlMs = 24 * 60 * 60 * 1000;
   private readonly apiKey?: string;
   private supportedCurrencies: string[] | null = null;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    @Optional() @InjectModel(FxRateCache.name) private readonly storedRates?: Model<FxRateCache>,
+  ) {
     this.apiKey = config.get<string>('FXRATES_API_KEY')?.trim() || undefined;
   }
 
@@ -130,7 +137,14 @@ export class ExchangeRatesService {
   /** Fetch all rates for a base, preferring a fresh response over cached data. */
   private async snapshot(base: string): Promise<CachedRates> {
     const cached = this.cache.get(base);
-    if (cached && Date.now() - cached.fetchedAt < this.ttlMs) return cached;
+    if (cached && this.isFresh(cached)) return cached;
+
+    const stored = await this.readStored(base);
+    if (stored && this.isFresh(stored)) {
+      this.cache.set(base, stored);
+      return stored;
+    }
+
     try {
       const body = await this.request<FxLatestResponse>(`/latest?base=${encodeURIComponent(base)}`);
       if (!body.success || !body.rates || typeof body.rates !== 'object') {
@@ -144,12 +158,59 @@ export class ExchangeRatesService {
         stale: false,
       };
       this.cache.set(base, fresh);
+      await this.writeStored(base, fresh);
       return fresh;
     } catch (error) {
-      if (cached) return { ...cached, stale: true };
+      // ITN-18: fall back to the last snapshot persisted in the database.
+      const fallback = cached ?? stored;
+      if (fallback) return { ...fallback, stale: true };
       throw new ServiceUnavailableException(
         `Exchange rates are currently unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  private isFresh(snapshot: CachedRates) {
+    return Date.now() - snapshot.fetchedAt < this.ttlMs;
+  }
+
+  private async readStored(base: string): Promise<CachedRates | null> {
+    if (!this.storedRates) return null;
+    try {
+      const doc = (await this.storedRates.findOne({ base }).lean()) as
+        { rates?: Record<string, number>; date?: string; timestamp?: number; fetchedAt?: Date } | null;
+      if (!doc?.rates || !doc.date) return null;
+      return {
+        rates: doc.rates,
+        date: doc.date,
+        timestamp: doc.timestamp ?? Math.floor(new Date(doc.fetchedAt ?? Date.now()).getTime() / 1000),
+        fetchedAt: new Date(doc.fetchedAt ?? Date.now()).getTime(),
+        stale: false,
+      };
+    } catch (error) {
+      this.logger.warn(`Could not read cached exchange rates: ${String(error)}`);
+      return null;
+    }
+  }
+
+  private async writeStored(base: string, snapshot: CachedRates) {
+    if (!this.storedRates) return;
+    try {
+      await this.storedRates.updateOne(
+        { base },
+        {
+          $set: {
+            base,
+            rates: snapshot.rates,
+            date: snapshot.date,
+            timestamp: snapshot.timestamp,
+            fetchedAt: new Date(snapshot.fetchedAt),
+          },
+        },
+        { upsert: true },
+      );
+    } catch (error) {
+      this.logger.warn(`Could not persist cached exchange rates: ${String(error)}`);
     }
   }
 

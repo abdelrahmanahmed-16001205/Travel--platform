@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#312e81"/><stop offset="50%" stop-color="#c026d3"/><stop offset="100%" stop-color="#fb923c"/></linearGradient>
+    <linearGradient id="nile" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1d4ed8"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sunset)"/>
+  <circle cx="560" cy="215" r="56" fill="#fde047"/>
+  <polygon points="80,295 190,180 300,295" fill="#b45309" opacity="0.7"/>
+  <polygon points="230,295 315,210 400,295" fill="#d97706" opacity="0.6"/>
+  <rect x="0" y="295" width="800" height="205" fill="url(#nile)"/>
+  <rect x="430" y="170" width="300" height="165" rx="12" fill="#fef3c7"/>
+  <g fill="#f59e0b" opacity="0.7">
+    <path d="M460 280 L460 220 Q482 200 504 220 L504 280 Z"/>
+    <path d="M530 280 L530 220 Q552 200 574 220 L574 280 Z"/>
+    <path d="M600 280 L600 220 Q622 200 644 220 L644 280 Z"/>
+  </g>
+  <path d="M160 390 Q240 415 310 388 L295 408 L175 408 Z" fill="#ffffff"/>
+  <polygon points="235,388 235,320 278,378" fill="#fef9c3"/>
+</svg>
