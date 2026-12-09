@@ -106,7 +106,7 @@ function FlightsContent() {
         cabin: c,
         sort: s,
         page: String(nextPage),
-        limit: '15',
+        limit: '10',
       });
 
       if (tripType === 'round-trip') params.set('returnDate', returnDate);

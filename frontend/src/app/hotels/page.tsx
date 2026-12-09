@@ -46,7 +46,7 @@ function HotelsContent() {
     sort: searchParams.get('sort') ?? '',
   });
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<Result>({ items: [], page: 1, pageSize: 12, total: 0 });
+  const [data, setData] = useState<Result>({ items: [], page: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -65,7 +65,7 @@ function HotelsContent() {
           guests: nextFilters.guests,
           rooms: nextFilters.rooms,
           page: String(targetPage),
-          limit: '12',
+          limit: '10',
         });
         Object.entries(nextFilters).forEach(([key, value]) => {
           if (value) query.set(key, value);
@@ -94,7 +94,7 @@ function HotelsContent() {
     }
   };
 
-  const pages = Math.max(1, Math.ceil(data.total / (data.pageSize || 12)));
+  const pages = Math.max(1, Math.ceil(data.total / (data.pageSize || 10)));
 
   const hotelDetailHref = (hotelId: string) => {
     const q = new URLSearchParams();

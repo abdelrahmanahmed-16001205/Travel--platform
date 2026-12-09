@@ -126,7 +126,8 @@ Team members: Abdel (leader), Mariam, Yahia, Hawary, Yassin, Marwan, Hagar.
 
 ## 5. Quick start
 
-Requirements: Node.js 20.19+, npm, MongoDB Atlas or local MongoDB.
+Requirements: Node.js 20.19+, npm, and the team's shared MongoDB Atlas database
+for final evaluation. A local MongoDB instance may be used only for development.
 
 ### Backend
 
@@ -274,9 +275,12 @@ Bonus features are additive and do not replace mandatory functionality.
 
 ## 11. Reference data
 
-Seed datasets live in `backend/seed-data/`. Airports include IANA time zones;
-countries/currencies come from the official reference files. The API loads them
-at startup.
+The airport seed file in `backend/seed-data/airports.csv` includes IANA time
+zones and is loaded at backend startup, and `backend/seed-data/currencies.csv`
+supplies the supported currencies. All eight airports in the supplied reference
+sheet are present in the 16-record airport seed. Country and city lists are
+derived from those airports. See
+[`docs/REQUIREMENTS_AUDIT.md`](docs/REQUIREMENTS_AUDIT.md).
 
 ---
 
@@ -289,21 +293,29 @@ cd backend
 
 npm run build                    # compile
 npm run lint                     # static analysis
-npm test                         # unit tests (397)
-npm run test:e2e                 # end-to-end tests (204)
+npm test                         # unit tests (413 at the last audit)
+npm run test:e2e                 # end-to-end tests (208 at the last audit)
 ```
 
-Current results:
+Verified locally on 2026-12-09:
 
 - Build: passing
-- Unit tests: **397/397** across 14 suites
-- E2E tests: **204/204** across 3 suites
-- API surface: **201 route handlers** across 34 controllers, 0 missing routes,
-  0 unexpected server errors
+- Unit tests: **413/413** across 16 suites
+- E2E tests: **208/208** across 4 suites
+- Frontend lint and production build: passing
+- Backend lint exits successfully, with existing warnings (see the command output)
 
 Payment endpoints return `503` when Stripe is not configured; this is expected in
 local development. The e2e suites disable the email-verification gate
 (`backend/test/setup-e2e.ts`) so registration and login work without a mailbox.
+
+**Submission checks remain:** the shared Atlas, Stripe test-mode/webhook, and
+FX provider configuration have not been verified here, and interactive
+scenarios still need a browser walkthrough. See
+[`docs/REQUIREMENTS_AUDIT.md`](docs/REQUIREMENTS_AUDIT.md) and
+[`docs/SUBMISSION_READINESS.md`](docs/SUBMISSION_READINESS.md).
+Do not treat the project as submission-ready until the official files are
+obtained, integrated, and verified.
 
 ### Frontend
 
@@ -357,12 +369,13 @@ personal data were shared with AI tools.
 | --- | --- |
 | NestJS backend | Complete |
 | MongoDB schemas | Complete |
-| REST API + Swagger | Complete (201 route handlers) |
+| REST API + Swagger | Available; criteria review and known gaps in `docs/REQUIREMENTS_AUDIT.md` |
 | Auth, roles, admin | Complete |
 | Flights, hotels, bookings | Complete |
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Backend tests | 601 passing (397 unit + 204 e2e) |
+| Backend tests | 621 passing (413 unit + 208 e2e; verified 2026-12-09) |
 | Next.js frontend | Complete |
 | Frontend build | Passing (0 lint errors, 0 warnings) |
+| Requirements criteria | 104-row sheet reviewed; see `docs/REQUIREMENTS_AUDIT.md` for gaps and limits |

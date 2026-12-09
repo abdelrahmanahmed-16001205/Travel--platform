@@ -57,6 +57,10 @@ export class User {
   @Prop({ type: Date })
   lockUntil?: Date;
 
+  // ACC-06: last authenticated request, used to expire an idle session after 30 minutes.
+  @Prop({ type: Date })
+  lastActivityAt?: Date;
+
   @Prop({ default: 'USD' })
   preferredCurrency: string;
 

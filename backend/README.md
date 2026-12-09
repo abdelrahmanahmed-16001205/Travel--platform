@@ -1,20 +1,20 @@
 # Travel Planning and Booking Platform
 
-**Software Project I - Winter 2026 - Milestone 1 (Backend & API)**
+**Software Project I - Winter 2026 - Milestone 2 backend service**
 
-A complete NestJS REST API and MongoDB data layer for a travel platform that combines flight booking, hotel booking, itinerary planning, budgeting, community posts and moderation in one system.
+The backend service for the full-stack travel platform. It provides the NestJS REST API and MongoDB data layer used by the Next.js frontend in `../frontend`.
 
 ![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?logo=mongodb&logoColor=white)
 ![Swagger](https://img.shields.io/badge/OpenAPI-Swagger-85EA2D?logo=swagger&logoColor=black)
-![Status](https://img.shields.io/badge/Milestone%201-Complete-success)
+![Status](https://img.shields.io/badge/Milestone%202-Integration-success)
 
 ---
 
-## 1. Scope
+## 1. Backend scope
 
-Milestone 1 delivers the **backend only**:
+This package provides:
 
 - MongoDB schemas and relationships for all domain entities
 - Feature-based NestJS modules, controllers, services and DTOs
@@ -25,7 +25,8 @@ Milestone 1 delivers the **backend only**:
 - In-app notifications and administrative audit logging
 - All optional section-12 bonus features
 
-The Next.js frontend is scheduled for Milestone 2.
+The integrated Next.js frontend is in `../frontend`; see the root README for the
+full-stack setup and project status.
 
 ---
 
@@ -109,7 +110,8 @@ Team members: Abdel (leader), Mariam, Yahia, Hawary, Yassin, Marwan, Hagar.
 
 ## 5. Quick start
 
-Requirements: Node.js 20.19+, npm, MongoDB Atlas or local MongoDB.
+Requirements: Node.js 20.19+, npm, and the team's shared MongoDB Atlas database
+for final evaluation. A local MongoDB instance may be used only for development.
 
 ```bash
 git clone https://github.com/abdelrahmanahmed-16001205/Travel--platform.git
@@ -203,7 +205,12 @@ Bonus features are additive and do not replace mandatory functionality.
 
 ## 10. Reference data
 
-Seed datasets live in `backend/seed-data/`. Airports include IANA time zones; countries/currencies come from the official reference files. The API loads them at startup.
+The backend loads airport records, including IANA time zones, from
+`seed-data/airports.csv` and supported currencies from
+`seed-data/currencies.csv` at startup. All eight airport codes in the supplied
+reference sheet are in this 16-record airport seed. Country and city lists are
+derived from airport rows. See the root
+[`docs/REQUIREMENTS_AUDIT.md`](../docs/REQUIREMENTS_AUDIT.md).
 
 ---
 
@@ -220,10 +227,14 @@ npm run test:e2e                 # end-to-end tests
 
 Current results:
 
-- Build: passing
-- Unit tests: **13/13**
-- E2E tests: **203/203** (198 individual API-route tests + 5 baseline tests)
-- Swagger smoke test: **198 routes**, 0 missing routes, 0 server errors
+- Build: passing (verified 2026-12-09)
+- Unit tests: **413/413** across 16 suites
+- E2E tests: **208/208** across 4 suites
+- Lint: exits successfully, with existing warnings
+
+Use the team's actual evaluation configuration for final verification. The
+shared Atlas, Stripe test-mode/webhook, and FX provider have not been validated
+here; see the root requirements audit for known verification limits.
 
 Payment endpoints return `503` when Stripe is not configured; this is expected in local development.
 
@@ -252,7 +263,7 @@ AI tools were used transparently for design, debugging and documentation. Every 
 
 | Problem | Fix |
 | --- | --- |
-| Airports/countries empty | Start from `backend/` so seed data loads |
+| Airport seed data missing | Start from `backend/` so `seed-data/airports.csv` loads |
 | 401 on protected calls | Log in again; access cookie expires after 30 minutes |
 | Payment endpoints return 503 | Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` |
 | Mongo transaction error | Use Atlas/replica set, or rely on `runAtomic()` standalone fallback |
@@ -262,15 +273,15 @@ AI tools were used transparently for design, debugging and documentation. Every 
 
 ## 15. Status
 
-| Milestone 1 item | Status |
+| Milestone 2 backend item | Status |
 | --- | --- |
 | NestJS backend | Complete |
 | MongoDB schemas | Complete |
-| REST API + Swagger | Complete (198 routes) |
+| REST API + Swagger | Available; criteria review and known gaps in root `docs/REQUIREMENTS_AUDIT.md` |
 | Auth, roles, admin | Complete |
 | Flights, hotels, bookings | Complete |
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Tests | 216 passing (13 unit + 203 e2e) |
-| Frontend | Milestone 2 |
+| Tests | 621 passing (413 unit + 208 e2e; verified 2026-12-09) |
+| Frontend | Integrated in `../frontend` for Milestone 2 |
