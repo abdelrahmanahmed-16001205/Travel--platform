@@ -4,9 +4,9 @@
 **Rows reviewed:** 104 (16 Accounts/Admin, 20 Flights, 20 Hotels,
 4 Payments/Policies, 15 Itineraries, 11 Blog, 18 Cross-cutting).
 
-This is a static implementation and test review, not a claim that 104
-independent acceptance scenarios were executed. Unit and e2e suites pass, but
-they do not individually prove every sentence in each criterion.
+This is an implementation and evidence review, not a claim that 104 independent
+acceptance scenarios were executed. Unit and e2e suites pass, but they do not
+individually prove every sentence in each criterion.
 
 ## Resolved in this pass
 
@@ -16,6 +16,20 @@ they do not individually prove every sentence in each criterion.
 | ITN-18 | **Implemented** | Rates are persisted in the `fxratecaches` collection with a 24-hour refresh window; the last stored snapshot is used when the provider is unavailable, and the rate date is returned. |
 | ACC-06 | **Implemented** | `lastActivityAt` is recorded on authenticated requests; refresh is rejected and the refresh token revoked after 30 minutes without activity. |
 | GEN-05 | **Aligned for public lists** | Hotel and flight results request 10 per page. Admin and selector endpoints still accept larger `limit` values where a picker needs the full list. |
+| FLT-23 | **Implemented locally** | Added an authenticated PDF e-ticket download endpoint and a download action on the confirmed booking page. The endpoint returned `application/pdf` with a `%PDF-` signature in a browser-run demo booking. |
+
+## Latest local evidence
+
+- Backend unit tests: **415/415**; e2e tests: **208/208**.
+- Backend build, frontend lint, and frontend production build passed.
+- Earlier live API smoke run: **74/74** assertions passed, using demo payments.
+- Additional scenario run: **22/22** passed, covering idle expiry, self-deactivation, moderator provisioning and first-login password change, hotel room availability and conflicting holds, provider visibility, airline policy/flight creation and cancellation, comment lifecycle, favourites, reports, and uploads.
+- Browser check confirmed a guest visiting `/bookings/flights` is redirected to `/login`, and a demo flight ticket downloads as a valid PDF.
+- Reference data endpoint returned 16 airports (all eight required codes), 13 currencies, 16 cities, and 15 countries.
+
+The live runs create disposable local test records and use the demo payment
+path; they are not evidence of real Stripe processing or evaluation-environment
+behavior.
 
 ## Remaining verification
 
@@ -25,6 +39,7 @@ they do not individually prove every sentence in each criterion.
 | ITN-18 | Confirm FXRatesAPI reachability from the evaluation network; fallback is the stored snapshot. |
 | ACC-01..19, FLT-*, HTL-*, ITN-*, BLG-*, GEN-01..17 | Run the workbook scenarios in the browser with the evaluation database. Feature areas and broad automated coverage exist; scenario-level acceptance is still the grader's checklist. |
 | GEN-14..17 | Manual usability, responsive, and visual-consistency review. |
+| Full checklist | Many composite requirements have only representative coverage. In particular, round-trip purchase as one booking, child/infant DOB/fare rules, email delivery, hotel review lifecycle, and all cancellation/refund side effects were not demonstrated end-to-end in the local smoke pass. Do not treat a passing component assertion as a pass for the full row. |
 
 ## Reference-data note
 

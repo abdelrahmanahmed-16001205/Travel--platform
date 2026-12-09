@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -14,6 +15,7 @@ import { User } from '../users/schemas/user.schema';
 import { FlightBooking } from './flight-booking.schema';
 import { PaymentsService } from '../payments/payments.service';
 import { runAtomic } from '../common/transaction';
+import { buildETicketPdf, type ETicketDocument } from './e-ticket-pdf';
 
 class HoldFlightDto {
   @ApiProperty({ example: '6afd09a06116dfa5f7f324c0' })
@@ -325,8 +327,32 @@ export class FlightBookingsController {
   })
   @ApiParam({ name: 'bookingId', example: '6afdb5a8cbc198d7b789eae4' })
   async eticket(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
+    return this.ticketFor(bookingId, user.userId);
+  }
+
+  @Get(':bookingId/e-ticket.pdf')
+  @ApiOperation({
+    summary: 'Download the e-ticket as a PDF (FLT-23)',
+  })
+  @ApiParam({ name: 'bookingId', example: '6afdb5a8cbc198d7b789eae4' })
+  async eticketPdf(
+    @Param('bookingId') bookingId: string,
+    @CurrentUser() user: { userId: string },
+    @Res() response: Response,
+  ) {
+    const ticket = await this.ticketFor(bookingId, user.userId);
+    const bytes = await buildETicketPdf(ticket as ETicketDocument);
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="e-ticket-${ticket.reference}.pdf"`,
+      'Content-Length': String(bytes.length),
+    });
+    response.send(Buffer.from(bytes));
+  }
+
+  private async ticketFor(bookingId: string, userId: string) {
     if (!Types.ObjectId.isValid(bookingId)) throw new BadRequestException('Enter a valid booking id');
-    const booking = await this.bookings.findOne({ _id: bookingId, userId: user.userId })
+    const booking = await this.bookings.findOne({ _id: bookingId, userId })
       .populate('flightId').lean();
     if (!booking) throw new NotFoundException('Booking not found');
     if (!['Confirmed', 'Completed'].includes(booking.status)) {

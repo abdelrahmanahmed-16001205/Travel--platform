@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { API_BASE, api, errorMessage } from '@/lib/api';
 import { formatDate, formatMoney, toDateInput } from '@/lib/itinerary';
 import {
   airlineOf,
@@ -413,9 +413,21 @@ function BookingDetailContent() {
               <h2 className="text-lg font-semibold text-slate-900">E-ticket</h2>
               <p className="text-sm text-slate-500">Your ticket is issued after payment confirmation.</p>
             </div>
-            <button type="button" onClick={() => void loadTicket()} disabled={ticketLoading} className={secondaryButton}>
-              {ticketLoading ? 'Loading...' : ticket ? 'Refresh ticket' : 'Load e-ticket'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void loadTicket()} disabled={ticketLoading} className={secondaryButton}>
+                {ticketLoading ? 'Loading...' : ticket ? 'Refresh ticket' : 'Load e-ticket'}
+              </button>
+              {ticket && (
+                <a
+                  href={`${API_BASE}/flight-bookings/${bookingId}/e-ticket.pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={secondaryButton}
+                >
+                  Download PDF
+                </a>
+              )}
+            </div>
           </div>
 
           {ticketError && <div className="mt-3"><ErrorBox message={ticketError} /></div>}

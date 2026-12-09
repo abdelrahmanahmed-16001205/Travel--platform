@@ -293,14 +293,14 @@ cd backend
 
 npm run build                    # compile
 npm run lint                     # static analysis
-npm test                         # unit tests (413 at the last audit)
+npm test                         # unit tests (415 at the latest local run)
 npm run test:e2e                 # end-to-end tests (208 at the last audit)
 ```
 
 Verified locally on 2026-12-09:
 
 - Build: passing
-- Unit tests: **413/413** across 16 suites
+- Unit tests: **415/415** across 17 suites
 - E2E tests: **208/208** across 4 suites
 - Frontend lint and production build: passing
 - Backend lint exits successfully, with existing warnings (see the command output)
@@ -375,7 +375,7 @@ personal data were shared with AI tools.
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Backend tests | 621 passing (413 unit + 208 e2e; verified 2026-12-09) |
+| Backend tests | 623 passing (415 unit + 208 e2e; verified 2026-12-09) |
 | Next.js frontend | Complete |
 | Frontend build | Passing (0 lint errors, 0 warnings) |
 | Requirements criteria | 104-row sheet reviewed; see `docs/REQUIREMENTS_AUDIT.md` for gaps and limits |

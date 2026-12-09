@@ -228,7 +228,7 @@ npm run test:e2e                 # end-to-end tests
 Current results:
 
 - Build: passing (verified 2026-12-09)
-- Unit tests: **413/413** across 16 suites
+- Unit tests: **415/415** across 17 suites
 - E2E tests: **208/208** across 4 suites
 - Lint: exits successfully, with existing warnings
 
@@ -283,5 +283,5 @@ AI tools were used transparently for design, debugging and documentation. Every 
 | Payments/refunds | Implemented (Stripe optional at runtime) |
 | Itineraries, blog, moderation | Complete |
 | Bonus features | Complete |
-| Tests | 621 passing (413 unit + 208 e2e; verified 2026-12-09) |
+| Tests | 623 passing (415 unit + 208 e2e; verified 2026-12-09) |
 | Frontend | Integrated in `../frontend` for Milestone 2 |
