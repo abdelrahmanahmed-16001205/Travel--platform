@@ -21,6 +21,19 @@ different backends. That is controlled entirely by `MONGODB_URI` and
 
 ## 2. Choose one topology
 
+### One-command host setup (recommended: Option B)
+
+On the laptop that will host, from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-host.ps1
+```
+
+The script detects the LAN address, writes `NEXT_PUBLIC_API_URL` into
+`frontend/.env.local`, sets `CORS_ORIGIN=*` in `backend/.env`, and adds firewall
+rules for TCP 3000/3001 when run as Administrator. Re-run it if the Wi-Fi
+address changes. Then start the backend and `npm run dev -- -H 0.0.0.0`.
+
 ### Option A — Each laptop runs the full stack, all share one Atlas database
 
 1. Create one MongoDB Atlas cluster and one database user. Whitelist all four
@@ -39,7 +52,8 @@ backends write to the same Atlas database, so data syncs.
 ### Option B — One host serves the app, the other laptops use a browser
 
 1. On the host laptop set `MONGODB_URI` to the shared Atlas database (or keep a
-   local MongoDB, since there is only one backend).
+   local MongoDB, since there is only one backend). Run
+   `scripts\setup-host.ps1` so the frontend points at this machine's LAN address.
 2. Start the backend normally. Node listens on all interfaces.
 3. Start the frontend bound to the LAN:
    `npm run dev -- -H 0.0.0.0`
