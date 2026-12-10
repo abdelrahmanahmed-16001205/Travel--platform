@@ -322,7 +322,9 @@ async function bootstrap() {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-  app.enableCors({ origin: corsOrigins, credentials: true });
+  // `*` reflects any origin so several evaluation laptops can reach one backend.
+  const allowAnyOrigin = corsOrigins.includes('*');
+  app.enableCors({ origin: allowAnyOrigin ? true : corsOrigins, credentials: true });
 
   const config = new DocumentBuilder()
     .setTitle('Travel Platform API')
