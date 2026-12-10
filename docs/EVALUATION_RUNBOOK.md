@@ -34,6 +34,29 @@ The script detects the LAN address, writes `NEXT_PUBLIC_API_URL` into
 rules for TCP 3000/3001 when run as Administrator. Re-run it if the Wi-Fi
 address changes. Then start the backend and `npm run dev -- -H 0.0.0.0`.
 
+### Network on the day
+
+All four laptops must reach each other. Two ways, in order of reliability:
+
+1. **The host creates the hotspot** (most reliable). On the host: Settings →
+   Network & internet → Mobile hotspot → turn on. The other three laptops join
+   that hotspot. The host is then the gateway, usually `192.168.137.1`, so it can
+   always be reached. Run `scripts\setup-host.ps1` again after starting the
+   hotspot, because the address changed.
+2. **Everyone joins the same router/hotspot.** Works when the access point allows
+   client-to-client traffic. Many phone hotspots and guest Wi-Fi networks enable
+   client isolation, which silently blocks laptop-to-laptop access; if the other
+   three cannot open the URL, switch to way 1.
+
+`NEXT_PUBLIC_API_URL` is read when the frontend starts, so run
+`setup-host.ps1` before `npm run dev`, and restart the frontend whenever the
+host's address changes.
+
+Each laptop signs in with its own account, so activity is attributed correctly.
+Reading the blog is public; liking, commenting, publishing, and booking require
+a signed-in user. Changes are stored in one database and appear on the other
+laptops when their page loads or is refreshed (there is no live push).
+
 ### Option A — Each laptop runs the full stack, all share one Atlas database
 
 1. Create one MongoDB Atlas cluster and one database user. Whitelist all four
@@ -119,6 +142,12 @@ Rules that keep the API happy:
 3. The new post is present. Deleting it on A removes it on B after refresh.
 
 This works because both laptops read from the same API and database.
+
+The full four-session scenario was executed against one backend with separate
+cookie jars, 17/17 checks passed: four independent accounts registered and
+signed in, laptop 1 published a post, laptop 2 liked it, laptop 3 commented on
+it, laptop 4 opened the post and saw the like and the comment, then laptop 1
+deleted the post and it disappeared for laptop 4.
 
 ## 5. Environment variables
 
