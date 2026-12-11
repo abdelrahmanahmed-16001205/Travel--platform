@@ -14,6 +14,7 @@ import {
 } from '@/lib/destinations';
 import { formatTime, formatDuration, type Flight } from '@/lib/flights';
 import { cityName, formatMoney, type Itinerary } from '@/lib/itinerary';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 
 type HotelCard = {
   _id: string;
@@ -650,7 +651,7 @@ export default function WorldExplorerMap({
                           </p>
                           <p className="mt-1 text-xs font-bold text-blue-700">
                             {h.cheapestRoomPrice !== undefined
-                              ? `From ${formatMoney(h.cheapestRoomPrice, 'USD')} / night`
+                              ? `From ${formatMoney(h.cheapestRoomPrice)} / night`
                               : 'Check availability'}
                           </p>
                         </div>
@@ -707,7 +708,7 @@ export default function WorldExplorerMap({
                           </div>
                           <div className="text-right">
                             <p className="text-sm font-extrabold text-blue-700 tabular-nums">
-                              ${cheapest?.price.toLocaleString() ?? '—'}
+                              {PLATFORM_CURRENCY} {cheapest?.price.toLocaleString() ?? '—'}
                             </p>
                             <p className="text-[10px] font-semibold text-blue-600">Pick seats →</p>
                           </div>

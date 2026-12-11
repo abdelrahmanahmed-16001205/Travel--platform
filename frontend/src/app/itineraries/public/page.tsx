@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
-import { countryName, formatDate, ownerName, type Itinerary } from '@/lib/itinerary';
+import { cityName, countryName, formatDate, ownerName, type Itinerary } from '@/lib/itinerary';
 import Loading from '@/components/Loading';
 import ErrorBox from '@/components/ErrorBox';
 import EmptyState from '@/components/EmptyState';
@@ -20,21 +20,31 @@ function PublicSearchContent() {
   const searchParams = useSearchParams();
   const search = searchParams.get('search') ?? '';
   const country = searchParams.get('country') ?? '';
+  const city = searchParams.get('city') ?? '';
+  const minDays = searchParams.get('minDays') ?? '';
+  const maxDays = searchParams.get('maxDays') ?? '';
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
   const [data, setData] = useState<PublicResponse>({ items: [], page: 1, pageSize: 10, total: 0 });
   const [countries, setCountries] = useState<string[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    api<string[]>('/reference-data/countries')
-      .then((res) => {
-        if (active) setCountries(res);
+    Promise.all([
+      api<string[]>('/reference-data/countries'),
+      api<string[]>('/reference-data/cities'),
+    ])
+      .then(([countryList, cityList]) => {
+        if (active) {
+          setCountries(countryList);
+          setCities(cityList);
+        }
       })
       .catch(() => {
-        // The country filter is optional; the search still works without it.
+        // Optional filters; search still works without them.
       });
     return () => {
       active = false;
@@ -49,6 +59,9 @@ function PublicSearchContent() {
       const query = new URLSearchParams();
       if (search) query.set('search', search);
       if (country) query.set('country', country);
+      if (city) query.set('city', city);
+      if (minDays) query.set('minDays', minDays);
+      if (maxDays) query.set('maxDays', maxDays);
       query.set('page', String(page));
       try {
         const res = await api<PublicResponse>(`/itineraries/public?${query.toString()}`);
@@ -62,16 +75,22 @@ function PublicSearchContent() {
     return () => {
       active = false;
     };
-  }, [search, country, page]);
+  }, [search, country, city, minDays, maxDays, page]);
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const nextSearch = String(form.get('search') ?? '').trim();
     const nextCountry = String(form.get('country') ?? '');
+    const nextCity = String(form.get('city') ?? '');
+    const nextMin = String(form.get('minDays') ?? '').trim();
+    const nextMax = String(form.get('maxDays') ?? '').trim();
     const query = new URLSearchParams();
     if (nextSearch) query.set('search', nextSearch);
     if (nextCountry) query.set('country', nextCountry);
+    if (nextCity) query.set('city', nextCity);
+    if (nextMin) query.set('minDays', nextMin);
+    if (nextMax) query.set('maxDays', nextMax);
     query.set('page', '1');
     router.push(`/itineraries/public?${query.toString()}`);
   };
@@ -80,6 +99,9 @@ function PublicSearchContent() {
     const query = new URLSearchParams();
     if (search) query.set('search', search);
     if (country) query.set('country', country);
+    if (city) query.set('city', city);
+    if (minDays) query.set('minDays', minDays);
+    if (maxDays) query.set('maxDays', maxDays);
     query.set('page', String(nextPage));
     router.push(`/itineraries/public?${query.toString()}`);
   };
@@ -102,7 +124,7 @@ function PublicSearchContent() {
 
       <form
         onSubmit={submit}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1.6fr_1fr_auto]"
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_0.6fr_0.6fr_auto]"
       >
         <input
           key={`search-${search}`}
@@ -124,6 +146,37 @@ function PublicSearchContent() {
             </option>
           ))}
         </select>
+        <select
+          key={`city-${city}`}
+          name="city"
+          defaultValue={city}
+          className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+        >
+          <option value="">All cities</option>
+          {cities.map((c) => (
+            <option key={c} value={c}>
+              {cityName(c)}
+            </option>
+          ))}
+        </select>
+        <input
+          key={`min-${minDays}`}
+          name="minDays"
+          type="number"
+          min="1"
+          defaultValue={minDays}
+          placeholder="Min days"
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+        />
+        <input
+          key={`max-${maxDays}`}
+          name="maxDays"
+          type="number"
+          min="1"
+          defaultValue={maxDays}
+          placeholder="Max days"
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+        />
         <button
           type="submit"
           className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"

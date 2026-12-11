@@ -7,6 +7,7 @@ import { api, errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/itinerary';
 import {
   airlineOf,
+  airportTimeZone,
   cabinRemaining,
   formatDateTime,
   formatDuration,
@@ -51,10 +52,16 @@ function BookingContent() {
   const requestedCabin = searchParams.get('cabin');
   const requestedSeatsParam = searchParams.get('seats') ?? '';
   const requestedPaxCount = Math.max(1, Math.min(9, Number(searchParams.get('passengers') ?? '1') || 1));
+  const returnFlightId = searchParams.get('returnFlightId') ?? '';
+  const requestedReturnCabin = searchParams.get('returnCabin') ?? '';
   const router = useRouter();
 
   const [flight, setFlight] = useState<Flight | null>(null);
+  const [returnFlight, setReturnFlight] = useState<Flight | null>(null);
   const [seatPreview, setSeatPreview] = useState<FlightSeatMapPreview | null>(null);
+  const [returnSeatPreview, setReturnSeatPreview] = useState<FlightSeatMapPreview | null>(null);
+  const [seatLeg, setSeatLeg] = useState<'outbound' | 'return'>('outbound');
+  const [selectedReturnSeats, setSelectedReturnSeats] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [step, setStep] = useState(1);
@@ -75,10 +82,14 @@ function BookingContent() {
     Promise.all([
       api<Flight>(`/flights/${flightId}`),
       api<FlightSeatMapPreview>(`/flights/${flightId}/seat-map`).catch(() => null),
+      returnFlightId ? api<Flight>(`/flights/${returnFlightId}`).catch(() => null) : Promise.resolve(null),
+      returnFlightId ? api<FlightSeatMapPreview>(`/flights/${returnFlightId}/seat-map`).catch(() => null) : Promise.resolve(null),
     ])
-      .then(([data, mapData]) => {
+      .then(([data, mapData, returnData, returnMapData]) => {
         setFlight(data);
         setSeatPreview(mapData);
+        setReturnFlight(returnData ?? null);
+        setReturnSeatPreview(returnMapData);
         const preferred =
           data.cabins.find((item) => item.category === requestedCabin && cabinRemaining(item) > 0) ??
           data.cabins.find((item) => cabinRemaining(item) > 0) ??
@@ -87,9 +98,15 @@ function BookingContent() {
       })
       .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
-  }, [flightId, requestedCabin]);
+  }, [flightId, requestedCabin, returnFlightId]);
 
   const cabin: Cabin | null = flight?.cabins.find((item) => item.category === cabinCategory) ?? null;
+  const returnCabin: Cabin | null = returnFlight
+    ? (returnFlight.cabins.find((item) => item.category === requestedReturnCabin) ??
+       returnFlight.cabins.find((item) => item.category === cabinCategory) ??
+       returnFlight.cabins[0] ?? null)
+    : null;
+  const roundTrip = Boolean(returnFlight);
 
   const typedPassengers: TypedPassenger[] = useMemo(
     () => forms.map((form) => ({ ...form, type: passengerType(form.dateOfBirth, flight?.departureAt) })),
@@ -100,11 +117,14 @@ function BookingContent() {
   const seatCount = seatedPassengers.length;
   const adults = typedPassengers.filter((passenger) => passenger.type === 'adult').length;
   const infants = typedPassengers.filter((passenger) => passenger.type === 'infant').length;
-  const extraBagPrice = flight?.extraBagPrice ?? 0;
-  const maxExtraBags = flight?.maxExtraBags ?? 0;
+  const extraBagPrice = (flight?.extraBagPrice ?? 0) + (returnFlight?.extraBagPrice ?? 0);
+  const maxExtraBags = roundTrip
+    ? Math.min(flight?.maxExtraBags ?? 0, returnFlight?.maxExtraBags ?? 0)
+    : flight?.maxExtraBags ?? 0;
 
+  const legFare = (cabin?.price ?? 0) + (returnCabin?.price ?? 0);
   const fareTotal = typedPassengers.reduce(
-    (sum, passenger) => sum + (cabin?.price ?? 0) * (passenger.type === 'infant' ? 0.1 : 1),
+    (sum, passenger) => sum + legFare * (passenger.type === 'infant' ? 0.1 : 1),
     0,
   );
   const bagTotal = typedPassengers.reduce((sum, passenger) => sum + passenger.extraBags * extraBagPrice, 0);
@@ -128,6 +148,9 @@ function BookingContent() {
     if (seatCount < 1) return 'At least one passenger must be 2 or older to occupy a seat.';
     if (seatCount > 9) return 'A single booking can hold at most 9 seats.';
     if (seatCount > cabinRemaining(cabin)) return `Only ${cabinRemaining(cabin)} seat(s) are left in ${cabin.category}.`;
+    if (returnCabin && seatCount > cabinRemaining(returnCabin)) {
+      return `Only ${cabinRemaining(returnCabin)} seat(s) are left in ${returnCabin.category} on the return flight.`;
+    }
     if (infants > adults) return 'Each infant must travel with an adult.';
     if (typedPassengers.some((passenger) => passenger.extraBags > maxExtraBags)) {
       return `This airline allows at most ${maxExtraBags} extra bag(s) per passenger.`;
@@ -164,7 +187,11 @@ function BookingContent() {
 
   const goToReview = () => {
     if (seatPreview && selectedSeats.length > 0 && selectedSeats.length !== seatCount) {
-      setError(`Choose either all ${seatCount} seat(s) on the plane or leave seats unselected to assign later.`);
+      setError(`Choose either all ${seatCount} outbound seat(s) on the plane or leave seats unselected to assign later.`);
+      return;
+    }
+    if (roundTrip && returnSeatPreview && selectedReturnSeats.length > 0 && selectedReturnSeats.length !== seatCount) {
+      setError(`Choose either all ${seatCount} return seat(s) or clear return seats to assign later.`);
       return;
     }
     setError('');
@@ -203,6 +230,9 @@ function BookingContent() {
           cabin: cabin.category,
           seats: seatCount,
           policiesAccepted: true,
+          ...(roundTrip && returnFlight && returnCabin
+            ? { returnFlightId: returnFlight._id, returnCabin: returnCabin.category }
+            : {}),
         }),
       });
       const passengers: Passenger[] = typedPassengers.map((passenger) => ({
@@ -220,7 +250,13 @@ function BookingContent() {
       if (selectedSeats.length === seatCount) {
         await api(`/flight-bookings/${booking._id}/seats`, {
           method: 'PATCH',
-          body: JSON.stringify({ seats: selectedSeats }),
+          body: JSON.stringify({ seats: selectedSeats, leg: 'outbound' }),
+        });
+      }
+      if (roundTrip && returnFlight && selectedReturnSeats.length === seatCount) {
+        await api(`/flight-bookings/${booking._id}/seats`, {
+          method: 'PATCH',
+          body: JSON.stringify({ seats: selectedReturnSeats, leg: 'return' }),
         });
       }
 
@@ -253,11 +289,12 @@ function BookingContent() {
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">Book your flight</h1>
           <p className="text-sm text-slate-500">
             {airline.name} · {flight.flightNumber} · {flight.departureAirport} → {flight.arrivalAirport}
+            {roundTrip && returnFlight ? ` · return ${returnFlight.flightNumber}` : ''}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-right shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Estimated total</p>
-          <p className="text-xl font-bold text-blue-700 tabular-nums">{formatMoney(total, 'USD')}</p>
+          <p className="text-xl font-bold text-blue-700 tabular-nums">{formatMoney(total)}</p>
         </div>
       </div>
 
@@ -299,7 +336,7 @@ function BookingContent() {
               {flight.departureAirport} → {flight.arrivalAirport}
             </p>
             <p className="text-xs text-slate-500">
-              {formatDateTime(flight.departureAt)} · {formatDuration(flight.departureAt, flight.arrivalAt)}
+              {formatDateTime(flight.departureAt, airportTimeZone(flight.departureAirport))} · {formatDuration(flight.departureAt, flight.arrivalAt)}
               {selectedSeats.length > 0 ? ` · Seats: ${selectedSeats.join(', ')}` : ''}
             </p>
           </div>
@@ -334,7 +371,7 @@ function BookingContent() {
                         {item.freeBags} free bag(s) · {item.bagWeightKg} kg each
                       </p>
                     </div>
-                    <p className="text-lg font-bold text-blue-700 tabular-nums">{formatMoney(item.price, 'USD')}</p>
+                    <p className="text-lg font-bold text-blue-700 tabular-nums">{formatMoney(item.price)}</p>
                   </div>
                   <p className={`mt-3 text-xs font-semibold ${remaining < 1 ? 'text-red-600' : 'text-slate-600'}`}>
                     {remaining < 1 ? 'Sold out' : `${remaining} seat(s) remaining`}
@@ -434,7 +471,7 @@ function BookingContent() {
                       >
                         {Array.from({ length: maxExtraBags + 1 }, (_, bags) => (
                           <option key={bags} value={bags}>
-                            {bags} {bags === 1 ? 'bag' : 'bags'}{bags > 0 && extraBagPrice > 0 ? ` (+${formatMoney(bags * extraBagPrice, 'USD')})` : ''}
+                            {bags} {bags === 1 ? 'bag' : 'bags'}{bags > 0 && extraBagPrice > 0 ? ` (+${formatMoney(bags * extraBagPrice)})` : ''}
                           </option>
                         ))}
                       </select>
@@ -484,21 +521,63 @@ function BookingContent() {
             </div>
           </div>
 
-          {seatPreview && seatPreview.cabins.length > 0 ? (
+          {roundTrip && returnFlight && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSeatLeg('outbound')}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  seatLeg === 'outbound' ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Outbound: {flight.flightNumber} ({flight.departureAirport} → {flight.arrivalAirport})
+                {selectedSeats.length ? ` · ${selectedSeats.join(', ')}` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeatLeg('return')}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  seatLeg === 'return' ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Return: {returnFlight.flightNumber} ({returnFlight.departureAirport} → {returnFlight.arrivalAirport})
+                {selectedReturnSeats.length ? ` · ${selectedReturnSeats.join(', ')}` : ''}
+              </button>
+            </div>
+          )}
+
+          {seatLeg === 'outbound' || !roundTrip || !returnFlight ? (
+            seatPreview && seatPreview.cabins.length > 0 ? (
+              <WholePlaneSeatMap
+                cabins={seatPreview.cabins}
+                activeCabin={cabinCategory}
+                selected={selectedSeats}
+                max={seatCount}
+                onChange={setSelectedSeats}
+                onSwitchCabin={handleSwitchCabinOnPlane}
+                flightNumber={flight.flightNumber}
+                routeLabel={`${flight.departureAirport} → ${flight.arrivalAirport}`}
+                passengerLabels={seatedPassengers.map((p, i) => p.fullName.trim() || `Passenger ${i + 1}`)}
+              />
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+                Live cabin preview is unavailable for this flight right now; you can select seats right after holding.
+              </div>
+            )
+          ) : returnSeatPreview && returnSeatPreview.cabins.length > 0 ? (
             <WholePlaneSeatMap
-              cabins={seatPreview.cabins}
-              activeCabin={cabinCategory}
-              selected={selectedSeats}
+              cabins={returnSeatPreview.cabins}
+              activeCabin={returnCabin?.category ?? cabinCategory}
+              selected={selectedReturnSeats}
               max={seatCount}
-              onChange={setSelectedSeats}
-              onSwitchCabin={handleSwitchCabinOnPlane}
-              flightNumber={flight.flightNumber}
-              routeLabel={`${flight.departureAirport} → ${flight.arrivalAirport}`}
+              onChange={setSelectedReturnSeats}
+              flightNumber={returnFlight.flightNumber}
+              routeLabel={`${returnFlight.departureAirport} → ${returnFlight.arrivalAirport}`}
               passengerLabels={seatedPassengers.map((p, i) => p.fullName.trim() || `Passenger ${i + 1}`)}
             />
           ) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-              Live cabin preview is unavailable for this flight right now; you can select seats right after holding.
+              Live cabin preview is unavailable for the return flight right now; you can assign return seats after holding.
             </div>
           )}
 
@@ -533,13 +612,30 @@ function BookingContent() {
               <p className="mt-2 text-base font-semibold text-slate-900">
                 {flight.departureAirport} → {flight.arrivalAirport}
               </p>
-              <p className="text-sm text-slate-600">{formatDateTime(flight.departureAt)}</p>
+              <p className="text-sm text-slate-600">{formatDateTime(flight.departureAt, airportTimeZone(flight.departureAirport))}</p>
               <p className="text-sm text-slate-600">
                 {airline.name} · {flight.flightNumber} · {cabin?.category} · {seatCount} seat(s)
               </p>
+              {roundTrip && returnFlight && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Return</p>
+                  <p className="mt-1 text-base font-semibold text-slate-900">
+                    {returnFlight.departureAirport} → {returnFlight.arrivalAirport}
+                  </p>
+                  <p className="text-sm text-slate-600">{formatDateTime(returnFlight.departureAt, airportTimeZone(returnFlight.departureAirport))}</p>
+                  <p className="text-sm text-slate-600">
+                    {airlineOf(returnFlight).name} · {returnFlight.flightNumber} · {returnCabin?.category} · {seatCount} seat(s)
+                  </p>
+                </div>
+              )}
               {selectedSeats.length > 0 && (
                 <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
-                  💺 Selected seats: {selectedSeats.join(', ')}
+                  💺 Outbound seats: {selectedSeats.join(', ')}
+                </p>
+              )}
+              {roundTrip && selectedReturnSeats.length > 0 && (
+                <p className="mt-2 ml-2 inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+                  💺 Return seats: {selectedReturnSeats.join(', ')}
                 </p>
               )}
 
@@ -578,15 +674,15 @@ function BookingContent() {
               <dl className="mt-3 space-y-2 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-slate-600">Fare</dt>
-                  <dd className="font-medium text-slate-900">{formatMoney(fareTotal, 'USD')}</dd>
+                  <dd className="font-medium text-slate-900">{formatMoney(fareTotal)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-slate-600">Extra baggage</dt>
-                  <dd className="font-medium text-slate-900">{formatMoney(bagTotal, 'USD')}</dd>
+                  <dd className="font-medium text-slate-900">{formatMoney(bagTotal)}</dd>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2 text-base">
                   <dt className="font-semibold text-slate-900">Total</dt>
-                  <dd className="font-bold text-blue-700">{formatMoney(total, 'USD')}</dd>
+                  <dd className="font-bold text-blue-700">{formatMoney(total)}</dd>
                 </div>
               </dl>
 

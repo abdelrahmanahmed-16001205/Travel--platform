@@ -1,16 +1,23 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
-import { api, assetUrl, errorMessage } from '@/lib/api';
+import { useParams, useRouter } from 'next/navigation';
+import { api, assetUrl, errorMessage, loginRedirectUrl } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import Loading from './Loading';
 import ErrorBox from './ErrorBox';
 import ReportButton from './ReportButton';
 import ConfirmDialog from './ConfirmDialog';
 import EmptyState from './EmptyState';
-type Comment = { _id: string; body: string; createdAt: string; userId?: { _id?: string; name?: string } | string };
-type Post = {
+type Comment = {
+  _id: string;
+  body: string;
+  createdAt: string;
+  parentCommentId?: string | { _id?: string };
+  likes?: string[];
+  userId?: { _id?: string; name?: string } | string;
+};
+export type Post = {
   _id: string;
   title: string;
   body: string;
@@ -24,19 +31,31 @@ type Post = {
   authorId?: { _id?: string; name?: string } | string;
   itineraries?: { _id: string; title: string; countries?: string[] }[];
 };
-export default function BlogPostPage() {
+export default function BlogPostPage({ initialPost = null }: { initialPost?: Post | null }) {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { user } = useAuth();
-  const [post, setPost] = useState<Post | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [post, setPost] = useState<Post | null>(initialPost ?? null);
+  const [loaded, setLoaded] = useState(Boolean(initialPost));
   const [comment, setComment] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [replyTo, setReplyTo] = useState('');
   const [editing, setEditing] = useState('');
   const [editText, setEditText] = useState('');
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState('');
   const [liked, setLiked] = useState(false);
   useEffect(() => {
-    setLoaded(false);
+    if (initialPost) {
+      setPost(initialPost);
+      // The route may be statically generated/revalidated, so its post can be
+      // stale after another user likes or comments. Show it immediately, then
+      // always refresh from the API when the page loads in the browser.
+      setLoaded(true);
+      setLiked(Boolean(initialPost.likes?.some((x) => String(x) === String(user?._id || user?.id))));
+    } else {
+      setLoaded(false);
+    }
     setError('');
     void api<Post | null>(`/posts/${id}`)
       .then((p) => {
@@ -45,7 +64,7 @@ export default function BlogPostPage() {
       })
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setLoaded(true));
-  }, [id, user?._id, user?.id]);
+  }, [id, initialPost, user?._id, user?.id]);
   if (error) return <ErrorBox message={error} />;
   if (!loaded) return <Loading />;
   if (!post) return <EmptyState text="This story is not available. It may have been removed, or it is a draft that only its author can read." />;
@@ -63,6 +82,10 @@ export default function BlogPostPage() {
     }
   };
   const toggleLike = async () => {
+    if (!user) {
+      router.push(loginRedirectUrl());
+      return;
+    }
     try {
       await api(`/posts/${id}/like`, { method: liked ? 'DELETE' : 'POST' });
       setLiked(!liked);
@@ -71,15 +94,49 @@ export default function BlogPostPage() {
       setError(errorMessage(e));
     }
   };
-  const addComment = async () => {
-    if (!comment.trim()) return;
+  const addComment = async (parentCommentId?: string) => {
+    if (!user) {
+      router.push(loginRedirectUrl());
+      return;
+    }
+    const body = (parentCommentId ? replyText : comment).trim();
+    if (!body) return;
     try {
       const c = await api<Comment>(`/posts/${id}/comments`, {
         method: 'POST',
-        body: JSON.stringify({ body: comment }),
+        body: JSON.stringify({ body, ...(parentCommentId ? { parentCommentId } : {}) }),
       });
       setPost({ ...post, comments: [...(post.comments || []), c] });
-      setComment('');
+      if (parentCommentId) {
+        setReplyText('');
+        setReplyTo('');
+      } else setComment('');
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const toggleCommentLike = async (target: Comment) => {
+    const userId = String(user?._id || user?.id || '');
+    if (!userId) {
+      router.push(loginRedirectUrl());
+      return;
+    }
+    const wasLiked = target.likes?.some((like) => String(like) === userId) ?? false;
+    try {
+      await api(`/posts/${id}/comments/${target._id}/like`, { method: wasLiked ? 'DELETE' : 'POST' });
+      setPost({
+        ...post,
+        comments: (post.comments || []).map((item) => {
+          if (item._id !== target._id) return item;
+          const likes = item.likes ?? [];
+          return {
+            ...item,
+            likes: wasLiked
+              ? likes.filter((like) => String(like) !== userId)
+              : [...likes, userId],
+          };
+        }),
+      });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -99,11 +156,60 @@ export default function BlogPostPage() {
   const deleteComment = async () => {
     try {
       await api(`/posts/${id}/comments/${confirm}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
-      setPost({ ...post, comments: (post.comments || []).filter((x) => x._id !== confirm) });
+      setPost({
+        ...post,
+        comments: (post.comments || []).filter((x) => {
+          const parentId = typeof x.parentCommentId === 'object'
+            ? x.parentCommentId?._id
+            : x.parentCommentId;
+          return x._id !== confirm && parentId !== confirm;
+        }),
+      });
       setConfirm('');
     } catch (e) {
       setError(errorMessage(e));
     }
+  };
+  const parentIdOf = (item: Comment) =>
+    typeof item.parentCommentId === 'object' ? item.parentCommentId?._id : item.parentCommentId;
+  const renderComment = (item: Comment, isReply = false) => {
+    const commentLiked = Boolean(user && item.likes?.some((like) =>
+      String(like) === String(user._id || user.id)));
+    return (
+      <div key={item._id} className={`${isReply ? 'ml-5 border-l-2 border-slate-200 pl-4' : ''} border-b border-slate-100 pb-4`}>
+        <div className="flex justify-between text-sm">
+          <b>{typeof item.userId === 'object' ? item.userId.name || 'Traveler' : 'Traveler'}</b>
+          <span className="text-slate-400">{new Date(item.createdAt).toLocaleDateString()}</span>
+        </div>
+        {editing === item._id ? (
+          <div className="mt-2 flex gap-2">
+            <input value={editText} onChange={(e) => setEditText(e.target.value)} className="flex-1 rounded-lg border p-2 text-sm" />
+            <button type="button" onClick={() => void saveComment(item._id)} className="text-xs font-semibold text-blue-600">Save</button>
+          </div>
+        ) : <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{item.body}</p>}
+        {own(item) && editing !== item._id && (
+          <>
+            <button type="button" onClick={() => { setEditing(item._id); setEditText(item.body); }} className="mt-2 text-xs text-blue-600">Edit</button>
+            <button type="button" onClick={() => setConfirm(item._id)} className="ml-3 mt-2 text-xs text-red-600">Delete</button>
+          </>
+        )}
+        <span className="ml-3"><ReportButton contentType="comment" contentId={item._id} /></span>
+        <div className="mt-2 flex items-center gap-4">
+          <button type="button" onClick={() => void toggleCommentLike(item)} className={`text-xs font-semibold ${commentLiked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-600'}`}>
+            {commentLiked ? '♥ Liked' : '♡ Like'} · {item.likes?.length ?? 0}
+          </button>
+          {user && <button type="button" onClick={() => { setReplyTo(replyTo === item._id ? '' : item._id); setReplyText(''); }} className="text-xs font-semibold text-blue-600 hover:text-blue-800">
+            {replyTo === item._id ? 'Cancel reply' : 'Reply'}
+          </button>}
+        </div>
+        {replyTo === item._id && user && (
+          <div className="mt-3 flex gap-2">
+            <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Write a reply..." className="flex-1 rounded-lg border p-2 text-sm" maxLength={500} />
+            <button type="button" onClick={() => void addComment(item._id)} disabled={!replyText.trim()} className="rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white disabled:opacity-50">Reply</button>
+          </div>
+        )}
+      </div>
+    );
   };
   return (
     <article className="mx-auto max-w-4xl space-y-6">
@@ -199,7 +305,7 @@ export default function BlogPostPage() {
       {error && <ErrorBox message={error} />}
       {post.status === 'Published' ? <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-xl font-bold">Comments ({post.comments?.length || 0})</h2>
-        {user && (
+        {user ? (
           <div className="mt-4 flex gap-2">
             <input
               value={comment}
@@ -215,52 +321,19 @@ export default function BlogPostPage() {
               Post
             </button>
           </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">
+            <button type="button" onClick={() => router.push(loginRedirectUrl())} className="font-semibold text-blue-600 hover:underline">
+              Sign in
+            </button>{' '}
+            to leave a comment or reply.
+          </p>
         )}
         <div className="mt-5 space-y-4">
-          {(post.comments || []).map((c) => (
-            <div key={c._id} className="border-b border-slate-100 pb-4">
-              <div className="flex justify-between text-sm">
-                <b>{typeof c.userId === 'object' ? c.userId.name || 'Traveler' : 'Traveler'}</b>
-                <span className="text-slate-400">{new Date(c.createdAt).toLocaleDateString()}</span>
-              </div>
-              {editing === c._id ? (
-                <div className="mt-2 flex gap-2">
-                  <input
-                    value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
-                    className="flex-1 rounded-lg border p-2 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void saveComment(c._id)}
-                    className="text-xs font-semibold text-blue-600"
-                  >
-                    Save
-                  </button>
-                </div>
-              ) : (
-                <p className="mt-1 text-sm text-slate-600">{c.body}</p>
-              )}
-              {own(c) && editing !== c._id && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(c._id);
-                      setEditText(c.body);
-                    }}
-                    className="mt-2 text-xs text-blue-600"
-                  >
-                    Edit
-                  </button>
-                  <button type="button" onClick={() => setConfirm(c._id)} className="ml-3 mt-2 text-xs text-red-600">
-                    Delete
-                  </button>
-                </>
-              )}
-              <span className="ml-3">
-                <ReportButton contentType="comment" contentId={c._id} />
-              </span>
+          {(post.comments || []).filter((item) => !parentIdOf(item)).map((root) => (
+            <div key={root._id} className="space-y-4">
+              {renderComment(root)}
+              {(post.comments || []).filter((item) => parentIdOf(item) === root._id).map((reply) => renderComment(reply, true))}
             </div>
           ))}
         </div>

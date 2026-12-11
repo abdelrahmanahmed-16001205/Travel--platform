@@ -23,6 +23,8 @@ export class ReferenceValue {
   @Prop({ required: true, trim: true }) name: string;
   @Prop({ trim: true }) country?: string;
   @Prop({ trim: true }) cityId?: string;
+  /** Currency code for country records (from Countries.csv). */
+  @Prop({ trim: true }) currency?: string;
 }
 
 export const ReferenceValueSchema = SchemaFactory.createForClass(ReferenceValue);

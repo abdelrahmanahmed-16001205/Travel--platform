@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 import { downloadItineraryPdf } from '@/lib/download';
 import {
   cityName,
@@ -32,7 +33,7 @@ export default function ItineraryEditor({ id }: { id: string }) {
   const [countries, setCountries] = useState<string[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   const [budget, setBudget] = useState<ItineraryBudgetResponse | null>(null);
-  const [budgetCurrency, setBudgetCurrency] = useState('USD');
+  const [budgetCurrency, setBudgetCurrency] = useState(PLATFORM_CURRENCY);
   const [budgetLoading, setBudgetLoading] = useState(false);
   const [budgetError, setBudgetError] = useState('');
   const [hotels, setHotels] = useState<ItineraryHotelsResponse | null>(null);
@@ -394,6 +395,8 @@ export default function ItineraryEditor({ id }: { id: string }) {
 
       <BookingsPanel
         itineraryId={id}
+        startDate={itinerary.startDate}
+        days={days}
         hotels={hotels}
         flights={flights}
         hotelBookings={hotelBookings}

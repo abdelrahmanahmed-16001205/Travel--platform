@@ -33,6 +33,22 @@ describe('holidayPricing', () => {
     expect(holidayPricing('2026-03-20', ['US', 'GB'])).toEqual({ multiplier: 1 });
   });
 
+  it('prices Egyptian religious and national holidays', () => {
+    expect(holidayPricing('2026-01-07', ['EG', 'GB']).label).toBe('Coptic Christmas');
+    expect(holidayPricing('2026-01-25', ['EG', 'AE']).label).toBe('Egypt Revolution Day');
+    expect(holidayPricing('2026-04-13', ['EG', 'FR']).label).toBe('Sham El-Nessim');
+    expect(holidayPricing('2026-03-10', ['EG', 'US']).label).toBe('Ramadan travel season');
+    expect(holidayPricing('2026-10-06', ['EG', 'DE']).label).toBe('Armed Forces Day');
+    expect(holidayPricing('2026-09-11', ['EG', 'GB']).label).toBe('Coptic New Year (Nayrouz)');
+    expect(holidayPricing('2026-08-25', ['EG', 'US']).label).toBe('Prophet’s Birthday');
+  });
+
+  it('prices supported countries national holidays on routes that touch them', () => {
+    expect(holidayPricing('2026-09-23', ['SA', 'EG']).label).toBe('Saudi National Day');
+    expect(holidayPricing('2026-07-14', ['FR', 'GB']).label).toBe('Bastille Day');
+    expect(holidayPricing('2026-12-18', ['QA', 'AE']).label).toBe('Qatar National Day');
+  });
+
   it('applies Lunar New Year only to East and South-East Asian routes', () => {
     expect(holidayPricing('2026-02-17', ['CN', 'SG']).label).toBe('Lunar New Year');
     expect(holidayPricing('2026-02-17', ['FR', 'DE'])).toEqual({ multiplier: 1 });

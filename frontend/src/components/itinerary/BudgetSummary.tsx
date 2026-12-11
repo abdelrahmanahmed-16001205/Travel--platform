@@ -1,6 +1,6 @@
 'use client';
 import { CURRENCIES } from '@/lib/constants';
-import { formatMoney, type ItineraryBudgetResponse } from '@/lib/itinerary';
+import { formatDate, formatMoney, type ItineraryBudgetResponse } from '@/lib/itinerary';
 import Loading from '../Loading';
 import ErrorBox from '../ErrorBox';
 
@@ -49,7 +49,10 @@ export default function BudgetSummary({ budget, currency, onCurrencyChange, load
             <p className="mt-1 text-3xl font-bold tracking-tight text-blue-900">
               {formatMoney(budget.total, budget.currency)}
             </p>
-            <p className="mt-1 text-xs text-blue-700">All amounts converted to {budget.currency}.</p>
+            <p className="mt-1 text-xs text-blue-700">
+              All amounts converted to {budget.currency}
+              {budget.rateDate ? ` · Rate date: ${formatDate(budget.rateDate)}` : ''}.
+            </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

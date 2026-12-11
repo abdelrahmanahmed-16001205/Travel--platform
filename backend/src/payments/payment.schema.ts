@@ -8,7 +8,7 @@ export class Payment {
   @Prop({ type: MongooseSchema.Types.ObjectId, refPath: 'bookingModel', required: true, index: true }) bookingId: Types.ObjectId;
   @Prop({ required: true, unique: true, index: true }) stripePaymentId: string;
   @Prop({ required: true, min: 0 }) amount: number;
-  @Prop({ required: true, lowercase: true, default: 'usd' }) currency: string;
+  @Prop({ required: true, lowercase: true, default: () => (process.env.PLATFORM_CURRENCY ?? 'EGP').toLowerCase() }) currency: string;
   @Prop({ type: String, enum: ['Pending', 'Succeeded', 'Failed', 'Refunded'], default: 'Pending' }) status: string;
   @Prop({ type: String, enum: ['Pending', 'Refunded', 'Failed'] }) refundStatus?: string;
   @Prop() stripeRefundId?: string;

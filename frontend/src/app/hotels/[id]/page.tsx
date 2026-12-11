@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { api, assetUrl, errorMessage } from '@/lib/api';
+import { api, assetUrl, errorMessage, loginRedirectUrl } from '@/lib/api';
 import { defaultTravelDate } from '@/lib/destinations';
 import { cityName, formatMoney, type HotelSuggestion } from '@/lib/itinerary';
 import Loading from '@/components/Loading';
@@ -136,7 +136,7 @@ function HotelDetailContent() {
   const reserve = async () => {
     setError('');
     if (!user) {
-      router.push('/login');
+      router.push(loginRedirectUrl());
       return;
     }
     if (!selected.length) {
@@ -376,7 +376,7 @@ function HotelDetailContent() {
                         {room.type} · {room.beds} bed(s) · maximum {room.maxOccupancy} guests
                       </p>
                       <p className="mt-1 text-sm font-bold text-blue-700 tabular-nums">
-                        {formatMoney(room.pricePerNight ?? 0, 'USD')} / night
+                        {formatMoney(room.pricePerNight ?? 0)} / night
                       </p>
                     </div>
                     {c.selected && (
@@ -423,7 +423,7 @@ function HotelDetailContent() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
               <p className="text-sm text-slate-600">
                 {selected.length} room(s) · {nights} night(s) ·{' '}
-                <strong className="text-slate-900">{formatMoney(total, 'USD')}</strong>
+                <strong className="text-slate-900">{formatMoney(total)}</strong>
               </p>
               <label className="flex items-start gap-2 text-sm text-slate-600">
                 <input

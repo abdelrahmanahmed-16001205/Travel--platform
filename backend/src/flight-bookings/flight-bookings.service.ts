@@ -26,11 +26,16 @@ export class FlightBookingsService {
         { $set: { status: 'Expired' } },
       );
       if (!changed.modifiedCount) continue;
-      await this.flights.updateOne(
-        { _id: booking.flightId },
-        { $inc: { 'cabins.$[cabin].heldSeats': -booking.seats } },
-        { arrayFilters: [{ 'cabin.category': booking.cabin, 'cabin.heldSeats': { $gte: booking.seats } }] },
-      );
+      const legs = booking.segments?.length
+        ? booking.segments
+        : [{ flightId: booking.flightId, cabin: booking.cabin, seats: booking.seats }];
+      for (const leg of legs) {
+        await this.flights.updateOne(
+          { _id: leg.flightId },
+          { $inc: { 'cabins.$[cabin].heldSeats': -leg.seats } },
+          { arrayFilters: [{ 'cabin.category': leg.cabin, 'cabin.heldSeats': { $gte: leg.seats } }] },
+        );
+      }
     }
     if (expired.length) this.logger.log(`Expired ${expired.length} flight seat hold(s)`);
   }
@@ -68,7 +73,14 @@ export class FlightBookingsService {
   async completeArrivedFlights() {
     const flightIds = await this.flights.find({ arrivalAt: { $lte: new Date() } }).distinct('_id');
     if (flightIds.length) await this.bookings.updateMany(
-      { flightId: { $in: flightIds }, status: 'Confirmed' }, { $set: { status: 'Completed' } },
+      {
+        status: 'Confirmed',
+        $or: [
+          { returnFlightId: { $in: flightIds } },
+          { returnFlightId: null, flightId: { $in: flightIds } },
+        ],
+      },
+      { $set: { status: 'Completed' } },
     );
   }
 }

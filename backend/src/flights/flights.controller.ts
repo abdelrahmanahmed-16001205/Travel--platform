@@ -289,7 +289,10 @@ export class FlightsController {
     if (!(await this.airlines.exists({ _id: flight.airlineId, ownerId: actor.userId }))) {
       throw new NotFoundException('Flight not found for your airline');
     }
-    const bookings = await this.bookings.find({ flightId: flight._id, status: { $in: ['Confirmed', 'Pending Payment'] } });
+    const bookings = await this.bookings.find({
+      $or: [{ flightId: flight._id }, { returnFlightId: flight._id }],
+      status: { $in: ['Confirmed', 'Pending Payment'] },
+    });
     const recipients = new Set(bookings.map((booking) => String(booking.userId)));
     for (const booking of bookings.filter((item) => item.status === 'Confirmed')) {
       await this.payments.refundBooking('FlightBooking', booking.id, booking.total);
@@ -298,8 +301,26 @@ export class FlightsController {
     await runAtomic(this.connection, async (session) => {
       const changed = await this.flights.updateOne({ _id: flight._id, status: 'Scheduled' }, { $set: { status: 'Cancelled' } }, { session });
       if (!changed.modifiedCount) throw new ConflictException('Flight status changed while cancelling');
-      await this.bookings.updateMany({ flightId: flight._id, status: 'Confirmed' }, { $set: { status: 'Cancelled' } }, { session });
-      await this.bookings.updateMany({ flightId: flight._id, status: 'Pending Payment' }, { $set: { status: 'Expired' } }, { session });
+      for (const booking of bookings) {
+        const nextStatus = booking.status === 'Confirmed' ? 'Cancelled' : 'Expired';
+        await this.bookings.updateOne(
+          { _id: booking._id, status: booking.status },
+          { $set: { status: nextStatus } },
+          { session },
+        );
+        const legs = booking.segments?.length
+          ? booking.segments
+          : [{ flightId: booking.flightId, cabin: booking.cabin, seats: booking.seats }];
+        for (const leg of legs) {
+          if (String(leg.flightId) === String(flight._id)) continue;
+          const field = booking.status === 'Confirmed' ? 'bookedSeats' : 'heldSeats';
+          await this.flights.updateOne(
+            { _id: leg.flightId },
+            { $inc: { [`cabins.$[cabin].${field}`]: -leg.seats } },
+            { session, arrayFilters: [{ 'cabin.category': leg.cabin, [`cabin.${field}`]: { $gte: leg.seats } }] },
+          );
+        }
+      }
       await this.flights.updateOne({ _id: flight._id }, { $set: { 'cabins.$[].bookedSeats': 0, 'cabins.$[].heldSeats': 0 } }, { session });
     });
     if (recipients.size) await this.notifications.insertMany([...recipients].map((userId) => ({

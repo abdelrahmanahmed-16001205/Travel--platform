@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, assetUrl } from '@/lib/api';
+import { DESTINATIONS } from '@/lib/destinations';
 import {
+  cityName,
   formatDate,
   type FlightBookingOption,
   type HotelBookingOption,
   type ItineraryBookingLink,
+  type ItineraryDay,
   type ItineraryFlightsResponse,
   type ItineraryHotelsResponse,
 } from '@/lib/itinerary';
@@ -15,6 +18,8 @@ import type { AskConfirm, RunAction } from './types';
 
 type Props = {
   itineraryId: string;
+  startDate?: string;
+  days?: ItineraryDay[];
   hotels: ItineraryHotelsResponse | null;
   flights: ItineraryFlightsResponse | null;
   hotelBookings: HotelBookingOption[];
@@ -23,6 +28,41 @@ type Props = {
   run: RunAction;
   askConfirm: AskConfirm;
 };
+
+function addIsoDays(base: string, offset: number): string {
+  const date = new Date(`${base.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return '';
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+function cityStays(startDate?: string, days: ItineraryDay[] = []) {
+  if (!startDate || days.length === 0) return [];
+  const groups: { city: string; checkIn: string; checkOut: string; firstDay: number; lastDay: number }[] = [];
+  for (const day of days) {
+    const checkIn = day.date ? day.date.slice(0, 10) : addIsoDays(startDate, day.number - 1);
+    const checkOut = addIsoDays(checkIn, 1);
+    const last = groups[groups.length - 1];
+    if (last && last.city.toLowerCase() === day.city.toLowerCase()) {
+      last.lastDay = day.number;
+      last.checkOut = checkOut;
+    } else {
+      groups.push({ city: day.city, checkIn, checkOut, firstDay: day.number, lastDay: day.number });
+    }
+  }
+  return groups;
+}
+
+function airportForCity(city?: string, fallbackAirports: string[] = []): string {
+  if (city) {
+    const normalized = city.trim().toLowerCase();
+    const match = DESTINATIONS.find(
+      (d) => d.cityId.toLowerCase() === normalized || d.city.toLowerCase() === normalized,
+    );
+    if (match) return match.code;
+  }
+  return fallbackAirports[0] ?? '';
+}
 
 function hotelOptionLabel(booking: HotelBookingOption): string {
   const hotel = typeof booking.hotelId === 'string' ? null : booking.hotelId;
@@ -86,6 +126,8 @@ function LinkedList({
 
 export default function BookingsPanel({
   itineraryId,
+  startDate,
+  days = [],
   hotels,
   flights,
   hotelBookings,
@@ -96,6 +138,12 @@ export default function BookingsPanel({
 }: Props) {
   const [hotelBookingId, setHotelBookingId] = useState('');
   const [flightBookingId, setFlightBookingId] = useState('');
+  const [stayGuests, setStayGuests] = useState(2);
+  const [stayRooms, setStayRooms] = useState(1);
+
+  const stays = cityStays(startDate, days);
+  const firstDayAirport = airportForCity(days[0]?.city, flights?.destinationAirports);
+  const firstDate = startDate ? startDate.slice(0, 10) : '';
 
   const linked = [...(hotels?.linked ?? []), ...(flights?.linked ?? [])];
   const attachedIds = new Set(linked.map((link) => String(link.bookingId)));
@@ -213,6 +261,66 @@ export default function BookingsPanel({
         </div>
       </div>
 
+      {(stays.length > 0 || (firstDayAirport && firstDate)) && (
+        <div className="mt-5 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Quick search from itinerary schedule</h3>
+              <p className="text-xs text-slate-500">Prefill hotel dates per city stay or search flights arriving on Day 1.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                Guests
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={stayGuests}
+                  onChange={(e) => setStayGuests(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                Rooms
+                <input
+                  type="number"
+                  min="1"
+                  max="8"
+                  value={stayRooms}
+                  onChange={(e) => setStayRooms(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                />
+              </label>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {firstDayAirport && firstDate && (
+              <Link
+                href={`/flights?${new URLSearchParams({ to: firstDayAirport, date: firstDate }).toString()}`}
+                className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+              >
+                ✈ Flights to {cityName(days[0]?.city ?? firstDayAirport)} ({firstDayAirport}) on {firstDate}
+              </Link>
+            )}
+            {stays.map((stay) => (
+              <Link
+                key={`${stay.city}-${stay.firstDay}`}
+                href={`/hotels?${new URLSearchParams({
+                  city: stay.city,
+                  checkIn: stay.checkIn,
+                  checkOut: stay.checkOut,
+                  guests: String(stayGuests),
+                  rooms: String(stayRooms),
+                }).toString()}`}
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
+              >
+                🏨 Hotels in {cityName(stay.city)} (Day {stay.firstDay}{stay.lastDay > stay.firstDay ? `–${stay.lastDay}` : ''} · {stay.checkIn} → {stay.checkOut})
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-800">Hotel suggestions</h3>
@@ -234,7 +342,14 @@ export default function BookingsPanel({
                     </div>
                   )}
                   <div className="min-w-0">
-                    <Link href={`/hotels/${hotel._id}`} className="truncate text-sm font-semibold text-slate-900 hover:text-blue-700">
+                    <Link
+                      href={(() => {
+                        const stay = stays.find((s) => s.city.toLowerCase() === (hotel.city ?? '').toLowerCase());
+                        if (!stay) return `/hotels/${hotel._id}`;
+                        return `/hotels/${hotel._id}?${new URLSearchParams({ checkIn: stay.checkIn, checkOut: stay.checkOut, guests: String(stayGuests) }).toString()}`;
+                      })()}
+                      className="truncate text-sm font-semibold text-slate-900 hover:text-blue-700"
+                    >
                       {hotel.name}
                     </Link>
                     <p className="text-xs text-slate-500">
@@ -260,14 +375,16 @@ export default function BookingsPanel({
               {(flights?.suggestions ?? []).map((flight) => {
                 const airline = typeof flight.airlineId === 'string' ? flight.airlineId : flight.airlineId?.name;
                 return (
-                  <li key={flight._id} className="rounded-xl border border-slate-200 px-3 py-2">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {flight.flightNumber ?? 'Flight'} {flight.departureAirport} to {flight.arrivalAirport}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {airline ? `${airline} - ` : ''}
-                      {formatDate(flight.departureAt)}
-                    </p>
+                  <li key={flight._id} className="rounded-xl border border-slate-200 px-3 py-2 transition hover:border-blue-300">
+                    <Link href={`/flights/${flight._id}`} className="block">
+                      <p className="text-sm font-semibold text-slate-900 hover:text-blue-700">
+                        {flight.flightNumber ?? 'Flight'} {flight.departureAirport} to {flight.arrivalAirport}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {airline ? `${airline} - ` : ''}
+                        {formatDate(flight.departureAt)}
+                      </p>
+                    </Link>
                   </li>
                 );
               })}

@@ -126,8 +126,8 @@ export default function FlightDetailsPage() {
               <div>
                 <p className="text-3xl font-extrabold tracking-tight text-slate-900">{flight.departureAirport}</p>
                 <p className="text-sm font-semibold text-slate-700">{originInfo?.city ?? ''}</p>
-                <p className="mt-1 text-lg font-bold text-blue-700 tabular-nums">{formatTime(flight.departureAt)}</p>
-                <p className="text-xs text-slate-500">{flight.departureLocalTime ?? formatDateTime(flight.departureAt)}</p>
+                <p className="mt-1 text-lg font-bold text-blue-700 tabular-nums">{formatTime(flight.departureAt, originInfo?.timeZone)}</p>
+                <p className="text-xs text-slate-500">{flight.departureLocalTime ?? formatDateTime(flight.departureAt, originInfo?.timeZone)}</p>
               </div>
 
               <div className="flex flex-col items-center text-center">
@@ -147,8 +147,8 @@ export default function FlightDetailsPage() {
               <div className="sm:text-right">
                 <p className="text-3xl font-extrabold tracking-tight text-slate-900">{flight.arrivalAirport}</p>
                 <p className="text-sm font-semibold text-slate-700">{destInfo?.city ?? ''}</p>
-                <p className="mt-1 text-lg font-bold text-blue-700 tabular-nums">{formatTime(flight.arrivalAt)}</p>
-                <p className="text-xs text-slate-500">{flight.arrivalLocalTime ?? formatDateTime(flight.arrivalAt)}</p>
+                <p className="mt-1 text-lg font-bold text-blue-700 tabular-nums">{formatTime(flight.arrivalAt, destInfo?.timeZone)}</p>
+                <p className="text-xs text-slate-500">{flight.arrivalLocalTime ?? formatDateTime(flight.arrivalAt, destInfo?.timeZone)}</p>
               </div>
             </div>
           </section>
@@ -187,7 +187,7 @@ export default function FlightDetailsPage() {
                       </span>
                     </div>
                     <p className="mt-3 text-2xl font-extrabold text-blue-700 tabular-nums">
-                      {formatMoney(cabin.price, 'USD')}
+                      {formatMoney(cabin.price)}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {cabin.freeBags} checked bag(s) · {cabin.bagWeightKg} kg

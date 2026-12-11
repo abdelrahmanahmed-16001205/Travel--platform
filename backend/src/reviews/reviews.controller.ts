@@ -40,12 +40,23 @@ export class ReviewsController {
     const pageNo = Math.max(1, Number(page) || 1);
     const filter = { hotelId, hidden: false };
     const [items, total] = await Promise.all([
-      this.reviews.find(filter).populate('userId', 'name').sort({ createdAt: -1 })
+      this.reviews.find(filter).populate('userId', 'name status').sort({ createdAt: -1 })
         .skip((pageNo - 1) * 10).limit(10).lean(),
       this.reviews.countDocuments(filter),
     ]);
+    const decorated = items.map((item) => {
+      const person = item.userId as unknown as { name?: string; status?: string } | string | null;
+      if (!person || typeof person !== 'object') return item;
+      return {
+        ...item,
+        userId: {
+          ...person,
+          name: person.status === 'deactivated' ? 'Deleted user' : (person.name ?? 'Traveler'),
+        },
+      };
+    });
     const hotel = await this.hotels.findById(hotelId).select('averageRating ratingCount');
-    return { items, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
+    return { items: decorated, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
   }
 
   @Post('booking/:bookingId')

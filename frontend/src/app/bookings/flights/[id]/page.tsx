@@ -7,6 +7,7 @@ import { API_BASE, api, errorMessage } from '@/lib/api';
 import { formatDate, formatMoney, toDateInput } from '@/lib/itinerary';
 import {
   airlineOf,
+  airportTimeZone,
   cabinRemaining,
   flightOf,
   formatDateTime,
@@ -63,6 +64,7 @@ function BookingDetailContent() {
   const [ticketLoading, setTicketLoading] = useState(false);
 
   const [seatMap, setSeatMap] = useState<SeatMapData | null>(null);
+  const [seatLeg, setSeatLeg] = useState<'outbound' | 'return'>('outbound');
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [seatBusy, setSeatBusy] = useState(false);
 
@@ -110,16 +112,16 @@ function BookingDetailContent() {
     }
   }, [bookingId]);
 
-  const loadSeats = useCallback(async () => {
+  const loadSeats = useCallback(async (leg: 'outbound' | 'return' = seatLeg) => {
     try {
-      const res = await api<SeatMapData>(`/flight-bookings/${bookingId}/seats`);
+      const res = await api<SeatMapData>(`/flight-bookings/${bookingId}/seats?leg=${leg}`);
       setSeatMap(res);
       setSelectedSeats(res.selected ?? []);
     } catch (e: unknown) {
       setSeatMap(null);
       setError(errorMessage(e));
     }
-  }, [bookingId]);
+  }, [bookingId, seatLeg]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -131,10 +133,13 @@ function BookingDetailContent() {
     const activeHold = booking.status === 'Pending Payment'
       && !!booking.holdExpiresAt && new Date(booking.holdExpiresAt) > new Date();
     if (ticketReady) void Promise.resolve().then(loadTicket);
-    if (booking.status === 'Confirmed' || activeHold) void Promise.resolve().then(loadSeats);
+    if (booking.status === 'Confirmed' || activeHold) void Promise.resolve().then(() => loadSeats());
   }, [booking, loadSeats, loadTicket]);
 
   const flight = flightOf(booking);
+  const returnFlight = booking?.returnFlightId && typeof booking.returnFlightId !== 'string'
+    ? booking.returnFlightId
+    : null;
   const airline = airlineOf(flight);
   const confirmed = booking?.status === 'Confirmed';
   const pending = booking?.status === 'Pending Payment';
@@ -185,10 +190,10 @@ function BookingDetailContent() {
     try {
       await api(`/flight-bookings/${bookingId}/seats`, {
         method: 'PATCH',
-        body: JSON.stringify({ seats: selectedSeats }),
+        body: JSON.stringify({ seats: selectedSeats, leg: seatLeg }),
       });
-      setSuccess(`Seats ${selectedSeats.join(', ')} saved to your booking.`);
-      await loadSeats();
+      setSuccess(`Seats ${selectedSeats.join(', ')} saved to your ${seatLeg} leg.`);
+      await loadSeats(seatLeg);
       await load();
     } catch (e: unknown) {
       setError(errorMessage(e));
@@ -295,7 +300,7 @@ function BookingDetailContent() {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-right shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Booking total</p>
-          <p className="text-xl font-bold text-blue-700">{formatMoney(booking.total ?? 0, 'USD')}</p>
+          <p className="text-xl font-bold text-blue-700">{formatMoney(booking.total ?? 0)}</p>
         </div>
       </div>
 
@@ -314,10 +319,10 @@ function BookingDetailContent() {
           </div>
           {holdActive && (
             <Link
-              href={`/payment/flight/${booking._id}`}
+              href={`/payment/flight/${booking._id}${booking.paymentId ? `?retryPaymentId=${encodeURIComponent(booking.paymentId)}` : ''}`}
               className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
             >
-              Complete payment
+              {booking.paymentStatus === 'Failed' ? 'Retry payment' : booking.paymentStatus === 'Pending' ? 'Resume payment' : 'Pay now'}
             </Link>
           )}
         </div>
@@ -358,8 +363,8 @@ function BookingDetailContent() {
               </div>
               <div className="mt-5 grid gap-4 sm:grid-cols-3 sm:items-center">
                 <div>
-                  <p className="text-2xl font-bold text-slate-900">{formatTime(flight.departureAt)}</p>
-                  <p className="text-xs text-slate-500">{formatDateTime(flight.departureAt)}</p>
+                  <p className="text-2xl font-bold text-slate-900">{formatTime(flight.departureAt, airportTimeZone(flight.departureAirport))}</p>
+                  <p className="text-xs text-slate-500">{formatDateTime(flight.departureAt, airportTimeZone(flight.departureAirport))}</p>
                 </div>
                 <div className="text-center text-xs text-slate-500">
                   <p>{formatDuration(flight.departureAt, flight.arrivalAt)}</p>
@@ -367,14 +372,43 @@ function BookingDetailContent() {
                   <p>Direct</p>
                 </div>
                 <div className="sm:text-right">
-                  <p className="text-2xl font-bold text-slate-900">{formatTime(flight.arrivalAt)}</p>
-                  <p className="text-xs text-slate-500">{formatDateTime(flight.arrivalAt)}</p>
+                  <p className="text-2xl font-bold text-slate-900">{formatTime(flight.arrivalAt, airportTimeZone(flight.arrivalAirport))}</p>
+                  <p className="text-xs text-slate-500">{formatDateTime(flight.arrivalAt, airportTimeZone(flight.arrivalAirport))}</p>
                 </div>
               </div>
               <p className="mt-4 text-sm text-slate-600">
                 {booking.cabin} · {booking.seats} seat(s)
                 {booking.seatNumbers && booking.seatNumbers.length > 0 ? ` · ${booking.seatNumbers.join(', ')}` : ' · seats not selected'}
               </p>
+              {returnFlight && (
+                <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Return flight</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {returnFlight.flightNumber} · {returnFlight.departureAirport} → {returnFlight.arrivalAirport}
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3 sm:items-center">
+                    <div>
+                      <p className="text-xl font-bold text-slate-900">{formatTime(returnFlight.departureAt, airportTimeZone(returnFlight.departureAirport))}</p>
+                      <p className="text-xs text-slate-500">{formatDateTime(returnFlight.departureAt, airportTimeZone(returnFlight.departureAirport))}</p>
+                    </div>
+                    <div className="text-center text-xs text-slate-500">
+                      <p>{formatDuration(returnFlight.departureAt, returnFlight.arrivalAt)}</p>
+                      <div className="my-2 h-px bg-slate-200" />
+                      <p>Direct</p>
+                    </div>
+                    <div className="sm:text-right">
+                      <p className="text-xl font-bold text-slate-900">{formatTime(returnFlight.arrivalAt, airportTimeZone(returnFlight.arrivalAirport))}</p>
+                      <p className="text-xs text-slate-500">{formatDateTime(returnFlight.arrivalAt, airportTimeZone(returnFlight.arrivalAirport))}</p>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-sm text-slate-600">
+                    {booking.returnCabin} · {booking.seats} seat(s)
+                    {booking.segments?.[1]?.seatNumbers?.length
+                      ? ` · ${booking.segments[1].seatNumbers.join(', ')}`
+                      : ' · seats not selected'}
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             <p className="mt-2 text-sm text-slate-500">Flight details are no longer available.</p>
@@ -446,12 +480,12 @@ function BookingDetailContent() {
               </div>
               <div className="grid gap-4 bg-white p-5 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Flight</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Outbound flight</p>
                   <p className="mt-1 text-sm font-semibold text-slate-900">
                     {ticket.flight ? `${ticket.flight.departureAirport} → ${ticket.flight.arrivalAirport}` : '—'}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {ticket.flight ? `${ticket.flight.flightNumber} · ${formatDateTime(ticket.flight.departureAt)}` : ''}
+                    {ticket.flight ? `${ticket.flight.flightNumber} · ${formatDateTime(ticket.flight.departureAt, airportTimeZone(ticket.flight.departureAirport))}` : ''}
                   </p>
                 </div>
                 <div>
@@ -459,6 +493,26 @@ function BookingDetailContent() {
                   <p className="mt-1 text-sm font-semibold text-slate-900">{ticket.cabin}</p>
                   <p className="text-xs text-slate-500">{ticket.seats.length ? ticket.seats.join(', ') : 'Seats not selected'}</p>
                 </div>
+                {ticket.returnFlight && (
+                  <>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Return flight</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {ticket.returnFlight.departureAirport} → {ticket.returnFlight.arrivalAirport}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {ticket.returnFlight.flightNumber} · {formatDateTime(ticket.returnFlight.departureAt, airportTimeZone(ticket.returnFlight.departureAirport))}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Return cabin & seats</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">{ticket.returnCabin ?? ticket.cabin}</p>
+                      <p className="text-xs text-slate-500">
+                        {ticket.returnSeats && ticket.returnSeats.length ? ticket.returnSeats.join(', ') : 'Seats not selected'}
+                      </p>
+                    </div>
+                  </>
+                )}
                 <div className="sm:col-span-2">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Passengers</p>
                   <p className="mt-1 text-sm text-slate-800">
@@ -473,7 +527,7 @@ function BookingDetailContent() {
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total paid</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{formatMoney(ticket.total ?? 0, 'USD')}</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">{formatMoney(ticket.total ?? 0)}</p>
                 </div>
               </div>
             </div>
@@ -487,8 +541,36 @@ function BookingDetailContent() {
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Choose your seats</h2>
               <p className="text-sm text-slate-500">
-                Pick exactly {seatMap.seatCount} seat(s) in {seatMap.cabin}.
+                Pick exactly {seatMap.seatCount} seat(s) in {seatMap.cabin}{returnFlight ? ` (${seatLeg} leg)` : ''}.
               </p>
+              {returnFlight && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeatLeg('outbound');
+                      void loadSeats('outbound');
+                    }}
+                    className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                      seatLeg === 'outbound' ? 'bg-blue-600 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    Outbound ({flight?.departureAirport} → {flight?.arrivalAirport})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeatLeg('return');
+                      void loadSeats('return');
+                    }}
+                    className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                      seatLeg === 'return' ? 'bg-blue-600 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    Return ({returnFlight.departureAirport} → {returnFlight.arrivalAirport})
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="button"
@@ -533,8 +615,8 @@ function BookingDetailContent() {
                 Changed {changeResult.previousFlight} → {changeResult.newFlight} ({changeResult.cabin})
               </p>
               <p className="mt-1">
-                Previous total {formatMoney(changeResult.previousTotal, 'USD')} · New total {formatMoney(changeResult.newTotal, 'USD')} ·
-                {' '}Difference {formatMoney(changeResult.priceDifference, 'USD')}
+                Previous total {formatMoney(changeResult.previousTotal)} · New total {formatMoney(changeResult.newTotal)} ·
+                {' '}Difference {formatMoney(changeResult.priceDifference)}
               </p>
             </div>
           )}
@@ -582,7 +664,7 @@ function BookingDetailContent() {
                           </div>
                           <div className="text-right text-xs text-slate-500">
                             <p className="font-semibold text-blue-700">
-                              {cheapest ? formatMoney(cheapest.price, 'USD') : '—'}
+                              {cheapest ? formatMoney(cheapest.price) : '—'}
                             </p>
                             <p>{item.cabins.map((cabin) => `${cabin.category}: ${cabinRemaining(cabin)} left`).join(' · ')}</p>
                           </div>
@@ -604,7 +686,7 @@ function BookingDetailContent() {
                     >
                       {selectedNewFlight.cabins.map((cabin) => (
                         <option key={cabin._id ?? cabin.category} value={cabin.category}>
-                          {cabin.category} · {formatMoney(cabin.price, 'USD')} · {cabinRemaining(cabin)} left
+                          {cabin.category} · {formatMoney(cabin.price)} · {cabinRemaining(cabin)} left
                         </option>
                       ))}
                     </select>
@@ -636,7 +718,7 @@ function BookingDetailContent() {
           {quote && (
             <div className="mt-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
               <p className="font-semibold">
-                Refund quote: {formatMoney(quote.refundAmount ?? 0, 'USD')} ({quote.refundPercent ?? 0}% of {formatMoney(quote.total ?? booking.total ?? 0, 'USD')})
+                Refund quote: {formatMoney(quote.refundAmount ?? 0)} ({quote.refundPercent ?? 0}% of {formatMoney(quote.total ?? booking.total ?? 0)})
               </p>
             </div>
           )}

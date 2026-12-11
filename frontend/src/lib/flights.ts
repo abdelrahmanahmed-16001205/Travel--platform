@@ -1,5 +1,7 @@
 /** Shared flight and flight-booking shapes used by the booking flow. */
 
+import { destinationByCode } from './destinations';
+
 export const CABIN_CATEGORIES = ['Economy', 'Premium Economy', 'Business', 'First'] as const;
 
 export type Cabin = {
@@ -57,9 +59,19 @@ export type FlightBooking = {
   seatNumbers?: string[];
   policiesAccepted?: boolean;
   paymentStatus?: string;
+  paymentId?: string;
   refundStatus?: string;
   createdAt?: string;
   flightId?: Flight | string | null;
+  returnFlightId?: Flight | string | null;
+  returnCabin?: string;
+  segments?: {
+    flightId: string;
+    cabin: string;
+    seats: number;
+    total: number;
+    seatNumbers: string[];
+  }[];
 };
 
 export type SeatMapData = {
@@ -108,6 +120,16 @@ export type ETicket = {
     departureAt: string;
     arrivalAt: string;
   } | null;
+  returnFlight?: {
+    id: string;
+    flightNumber: string;
+    departureAirport: string;
+    arrivalAirport: string;
+    departureAt: string;
+    arrivalAt: string;
+  } | null;
+  returnCabin?: string;
+  returnSeats?: string[];
   cabin: string;
   total: number;
   paymentStatus?: string;
@@ -127,18 +149,35 @@ export function flightOf(booking?: FlightBooking | null): Flight | null {
   return typeof booking.flightId === 'string' ? null : booking.flightId;
 }
 
-export function formatDateTime(value?: string): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+export function airportTimeZone(
+  code?: string,
+  airports?: ReadonlyArray<{ code?: string; timeZone?: string }>,
+): string | undefined {
+  if (!code) return undefined;
+  const upper = code.toUpperCase();
+  return airports?.find((a) => a.code?.toUpperCase() === upper)?.timeZone ?? destinationByCode(upper)?.timeZone;
 }
 
-export function formatTime(value?: string): string {
+export function formatDateTime(value?: string, timeZone?: string): string {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    ...(timeZone ? { timeZone, timeZoneName: 'short' } : {}),
+  });
+}
+
+export function formatTime(value?: string, timeZone?: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
+  });
 }
 
 export function formatDuration(from?: string, to?: string): string {

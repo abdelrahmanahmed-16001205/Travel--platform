@@ -1,5 +1,7 @@
 /** Shared types, labels and helpers for the admin dashboard. */
 
+import { PLATFORM_CURRENCY } from './constants';
+
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 
 export type AdminRole = 'user' | 'admin' | 'airline_moderator' | 'hotel_moderator';
@@ -304,7 +306,7 @@ export function formatDateRange(start?: string | null, end?: string | null): str
 export function formatCurrency(value?: number | null): string {
   const amount = Number(value);
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `USD ${safe.toLocaleString('en', {
+  return `${PLATFORM_CURRENCY} ${safe.toLocaleString('en', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

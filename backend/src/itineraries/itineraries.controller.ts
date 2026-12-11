@@ -22,6 +22,7 @@ import { Hotel } from '../hotels/hotels/hotel.schema';
 import { Itinerary } from './itinerary.schema';
 import { buildItineraryPdf } from './itinerary-pdf';
 import { ReferenceDataService } from '../reference-data/reference-data/reference-data.service';
+import { platformCurrencyCode } from '../common/currency';
 
 class ItineraryInput {
   @IsString() @MinLength(1) @MaxLength(100) title: string;
@@ -88,24 +89,45 @@ export class ItinerariesController {
 
   @Get('public')
   @ApiOperation({
-    summary: 'Search public itineraries (ITN-06)',
-    description: 'Anonymous search over public itineraries. Filter by free text, country and page.',
+    summary: 'Search public itineraries (ITN-06, ITN-21)',
+    description: 'Anonymous search over public itineraries. Filter by free text, country, city, duration (minDays/maxDays) and page.',
   })
   @ApiQuery({ name: 'search', required: false, example: 'Cairo' })
   @ApiQuery({ name: 'country', required: false, example: 'EG' })
+  @ApiQuery({ name: 'city', required: false, example: 'cairo' })
+  @ApiQuery({ name: 'minDays', required: false, example: 2 })
+  @ApiQuery({ name: 'maxDays', required: false, example: 7 })
   @ApiQuery({ name: 'page', required: false, example: 1 })
-  async searchPublic(@Query('search') search = '', @Query('country') country?: string, @Query('page') page = '1') {
+  async searchPublic(
+    @Query('search') search = '',
+    @Query('country') country?: string,
+    @Query('page') page = '1',
+    @Query('city') city?: string,
+    @Query('minDays') minDays?: string,
+    @Query('maxDays') maxDays?: string,
+  ) {
     const pageNo = Math.max(1, Number(page) || 1);
-    const filter: Record<string, unknown> = { visibility: 'Public', hidden: false };
-    if (country) filter.countries = country;
+    const conditions: Record<string, unknown>[] = [{ visibility: 'Public', hidden: false }];
+    if (country) conditions.push({ countries: country });
+    if (city?.trim()) {
+      const escapedCity = city.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      conditions.push({ 'days.city': { $regex: escapedCity, $options: 'i' } });
+    }
     if (search.trim()) {
       const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [
-        { title: { $regex: escaped, $options: 'i' } },
-        { countries: { $regex: escaped, $options: 'i' } },
-        { 'days.city': { $regex: escaped, $options: 'i' } },
-      ];
+      conditions.push({
+        $or: [
+          { title: { $regex: escaped, $options: 'i' } },
+          { countries: { $regex: escaped, $options: 'i' } },
+          { 'days.city': { $regex: escaped, $options: 'i' } },
+        ],
+      });
     }
+    const min = minDays !== undefined && minDays !== '' ? Number(minDays) : NaN;
+    const max = maxDays !== undefined && maxDays !== '' ? Number(maxDays) : NaN;
+    if (Number.isFinite(min) && min >= 0) conditions.push({ $expr: { $gte: [{ $size: '$days' }, Math.floor(min)] } });
+    if (Number.isFinite(max) && max >= 0) conditions.push({ $expr: { $lte: [{ $size: '$days' }, Math.floor(max)] } });
+    const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
     const [items, total] = await Promise.all([
       this.itineraries.find(filter).populate('ownerId', 'name').sort({ updatedAt: -1 })
         .skip((pageNo - 1) * 10).limit(10).lean(),
@@ -116,8 +138,15 @@ export class ItinerariesController {
 
   @Get('public/search')
   @ApiOperation({ summary: 'Search public itineraries (alias)' })
-  async searchPublicAlias(@Query('search') search = '', @Query('country') country?: string, @Query('page') page = '1') {
-    return this.searchPublic(search, country, page);
+  async searchPublicAlias(
+    @Query('search') search = '',
+    @Query('country') country?: string,
+    @Query('page') page = '1',
+    @Query('city') city?: string,
+    @Query('minDays') minDays?: string,
+    @Query('maxDays') maxDays?: string,
+  ) {
+    return this.searchPublic(search, country, page, city, minDays, maxDays);
   }
 
   @Get('public/:id')
@@ -260,7 +289,7 @@ export class ItinerariesController {
         active: true,
         $or: [
           { country: { $in: itinerary.countries.map((code) => code.toUpperCase()) } },
-          { city: { $in: itinerary.days.map((day) => day.city.toUpperCase()) } },
+          { city: { $in: this.cityIdVariants(itinerary.days.map((day) => day.city)) } },
         ],
       }).select('name city country address photos amenities stars averageRating rooms').limit(20).lean(),
     ]);
@@ -486,7 +515,7 @@ export class ItinerariesController {
   async addActivity(
     @Param('id') id: string, @Param('dayNumber') dayNumber: string,
     @CurrentUser() user: { userId: string },
-    @Body() activity: { name: string; description?: string; time?: string; cost?: number; images?: string[] },
+    @Body() activity: { name: string; description?: string; time?: string; cost?: number; currency?: string; images?: string[] },
   ) {
     const itinerary = await this.itineraries.findOne({ _id: id, ownerId: user.userId });
     if (!itinerary) throw new NotFoundException('Itinerary not found');
@@ -495,7 +524,7 @@ export class ItinerariesController {
     if (!activity.name?.trim() || (activity.cost !== undefined && activity.cost < 0)) {
       throw new BadRequestException('Enter a valid activity name and non-negative cost');
     }
-    day.activities.push({ ...activity, name: activity.name.trim(), images: this.validateActivityImages(activity.images ?? []) } as never);
+    day.activities.push({ ...activity, name: activity.name.trim(), currency: activity.currency?.trim().toUpperCase(), images: this.validateActivityImages(activity.images ?? []) } as never);
     await itinerary.save();
     return day.activities.at(-1);
   }
@@ -505,7 +534,7 @@ export class ItinerariesController {
   async editActivity(
     @Param('id') id: string, @Param('dayNumber') dayNumber: string, @Param('activityIndex') activityIndex: string,
     @CurrentUser() user: { userId: string },
-    @Body() changes: { name?: string; description?: string; time?: string; cost?: number; images?: string[] },
+    @Body() changes: { name?: string; description?: string; time?: string; cost?: number; currency?: string; images?: string[] },
   ) {
     const itinerary = await this.itineraries.findOne({ _id: id, ownerId: user.userId });
     if (!itinerary) throw new NotFoundException('Itinerary not found');
@@ -513,6 +542,7 @@ export class ItinerariesController {
     if (!activity) throw new NotFoundException('Activity not found');
     if (changes.cost !== undefined && changes.cost < 0) throw new BadRequestException('Activity cost cannot be negative');
     if (changes.images !== undefined) changes.images = this.validateActivityImages(changes.images);
+    if (changes.currency !== undefined) changes.currency = changes.currency.trim().toUpperCase();
     Object.assign(activity, changes);
     await itinerary.save();
     return activity;
@@ -530,8 +560,8 @@ export class ItinerariesController {
       properties: {
         images: {
           type: 'array',
-          items: { type: 'string', example: '/uploads/9f1b0f5c-3f70-4a4e-9b8f-21f0c0f0b1a2.png' },
-          example: ['/uploads/9f1b0f5c-3f70-4a4e-9b8f-21f0c0f0b1a2.png'],
+          items: { type: 'string', example: '/api/uploads/image/6b1be221647bdb7045af2671' },
+          example: ['/api/uploads/image/6b1be221647bdb7045af2671'],
         },
         append: { type: 'boolean', example: true },
       },
@@ -740,7 +770,7 @@ export class ItinerariesController {
     days.forEach((day) => {
       day.budget.forEach((entry) => amounts.push({ category: entry.category, amount: entry.amount, from: entry.currency, day: day.number }));
       day.activities.forEach((activity) => {
-        if (activity.cost !== undefined) amounts.push({ category: 'Activities', amount: activity.cost, from: 'USD', day: day.number });
+        if (activity.cost !== undefined) amounts.push({ category: 'Activities', amount: activity.cost, from: activity.currency ?? platformCurrencyCode(), day: day.number });
       });
       day.transport.forEach((entry) => amounts.push({ category: 'Intercity transport', amount: entry.amount, from: entry.currency, day: day.number }));
     });
@@ -757,10 +787,10 @@ export class ItinerariesController {
           : [],
       ]);
       flights.forEach((b) => {
-        if (b.total > 0) amounts.push({ category: 'Flight bookings', amount: b.total, from: 'USD', day: 0 });
+        if (b.total > 0) amounts.push({ category: 'Flight bookings', amount: b.total, from: platformCurrencyCode(), day: 0 });
       });
       hotels.forEach((b) => {
-        if (b.total > 0) amounts.push({ category: 'Hotel bookings', amount: b.total, from: 'USD', day: 0 });
+        if (b.total > 0) amounts.push({ category: 'Hotel bookings', amount: b.total, from: platformCurrencyCode(), day: 0 });
       });
     }
 
@@ -776,8 +806,10 @@ export class ItinerariesController {
         byDay[entry.day] = (byDay[entry.day] ?? 0) + entry.result;
       }
     }
+    const rateDate = converted.find((entry) => typeof entry.date === 'string' && entry.date)?.date ?? null;
     return {
       currency,
+      rateDate,
       total: Math.round(Object.values(categories).reduce((sum, value) => sum + value, 0) * 100) / 100,
       categories,
       byDay,
@@ -787,6 +819,7 @@ export class ItinerariesController {
         original: { amount: entry.amount, currency: entry.from },
         converted: { amount: entry.result, currency },
         rate: entry.rate,
+        date: entry.date ?? null,
       })),
     };
   }
@@ -795,8 +828,8 @@ export class ItinerariesController {
     if (!Array.isArray(images) || images.length > 5) {
       throw new BadRequestException('An activity can have at most 5 images');
     }
-    if (images.some((image) => typeof image !== 'string' || !/^(\/uploads\/[A-Za-z0-9._-]+|https?:\/\/\S+)$/.test(image.trim()))) {
-      throw new BadRequestException('Images must be absolute http(s) URLs or /uploads image paths');
+    if (images.some((image) => typeof image !== 'string' || !/^(\/uploads\/[A-Za-z0-9._-]+|\/api\/uploads\/image\/[a-f0-9]{24}|https?:\/\/\S+)$/.test(image.trim()))) {
+      throw new BadRequestException('Images must be absolute http(s) URLs or an uploaded image path');
     }
     return images.map((image) => image.trim());
   }
@@ -815,6 +848,10 @@ export class ItinerariesController {
     }
   }
 
+  private cityIdVariants(cities: string[]) {
+    return [...new Set(cities.flatMap((city) => [city, city.toLowerCase(), city.toUpperCase()]).filter(Boolean))];
+  }
+
   private validateCity(city: string) {
     if (!city?.trim() || !this.referenceData.hasAirportCityId(city.trim())) {
       throw new BadRequestException('Choose a city id from the uploaded airport dataset');
@@ -829,7 +866,7 @@ export class ItinerariesController {
         summary[currency][category] = (summary[currency][category] ?? 0) + amount;
       };
       day.budget.forEach((entry) => add(entry.category, entry.amount, entry.currency));
-      day.activities.forEach((activity) => { if (activity.cost !== undefined) add('Activities', activity.cost, 'USD'); });
+      day.activities.forEach((activity) => { if (activity.cost !== undefined) add('Activities', activity.cost, activity.currency ?? platformCurrencyCode()); });
       day.transport.forEach((entry) => add('Intercity transport', entry.amount, entry.currency));
     });
     return summary;
@@ -849,7 +886,7 @@ export class ItinerariesController {
         group.budgetByCurrency[currency] = (group.budgetByCurrency[currency] ?? 0) + amount;
       };
       day.budget.forEach((entry) => add(entry.currency, entry.amount));
-      day.activities.forEach((activity) => { if (activity.cost !== undefined) add('USD', activity.cost); });
+      day.activities.forEach((activity) => { if (activity.cost !== undefined) add(activity.currency ?? platformCurrencyCode(), activity.cost); });
       day.transport.forEach((entry) => add(entry.currency, entry.amount));
     });
     return groups;

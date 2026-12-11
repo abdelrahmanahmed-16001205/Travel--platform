@@ -137,7 +137,11 @@ export class PostsController {
         .skip((pageNo - 1) * 10).limit(10).lean(),
       this.posts.countDocuments(filter),
     ]);
-    return { items, page: pageNo, pageSize: 10, total };
+    const firstAuthor = items[0]?.authorId as unknown as { _id?: unknown; id?: string; name?: string } | undefined;
+    const author = firstAuthor
+      ? { _id: String(firstAuthor._id ?? firstAuthor.id ?? authorId), name: firstAuthor.name ?? 'Unknown author' }
+      : null;
+    return { author, items, page: pageNo, pageSize: 10, total };
   }
 
   @Get('images')
@@ -225,6 +229,7 @@ export class PostsController {
     if (!Types.ObjectId.isValid(id)) return null;
     const post = await this.posts.findOne({ _id: id })
       .populate('authorId', 'name')
+      .populate('comments.userId', 'name status')
       .populate('itineraries', 'title countries startDate visibility days')
       .lean();
     if (!post) return null;
@@ -234,7 +239,25 @@ export class PostsController {
     const isAdmin = user?.role === 'admin';
     const visible = post.hidden ? isAdmin : post.status === 'Published' || isOwner || isAdmin;
     if (!visible) return null;
-    return { ...post, comments: post.comments.filter((comment) => !comment.hidden) };
+    return {
+      ...post,
+      comments: post.comments
+        .filter((comment) => !comment.hidden)
+        .map((comment) => this.decorateCommentAuthor(comment)),
+    };
+  }
+
+  /** ACC-12: a deactivated author's comments are shown as "Deleted user". */
+  private decorateCommentAuthor<T extends { userId?: unknown }>(comment: T): T {
+    const person = comment.userId as { name?: string; status?: string } | string | null | undefined;
+    if (!person || typeof person !== 'object') return comment;
+    return {
+      ...comment,
+      userId: {
+        ...person,
+        name: person.status === 'deactivated' ? 'Deleted user' : (person.name ?? 'Traveler'),
+      },
+    };
   }
 
   @HttpPost(':id/itineraries')
@@ -313,14 +336,72 @@ export class PostsController {
 
   @HttpPost(':id/comments')
   @UseGuards(JwtAuthGuard)
-  async comment(@Param('id') id: string, @CurrentUser() user: { userId: string }, @Body('body') body: string) {
+  async comment(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string },
+    @Body('body') body: string,
+    @Body('parentCommentId') parentCommentId?: string,
+  ) {
     const text = body?.trim();
     this.validateComment(text);
+    let parentId: Types.ObjectId | undefined;
+    if (parentCommentId) {
+      if (!Types.ObjectId.isValid(parentCommentId)) throw new BadRequestException('Choose a valid comment to reply to');
+      const parentPost = await this.posts.findOne({ _id: id, status: 'Published', hidden: false }).select('comments').lean();
+      const parent = parentPost?.comments.find((item) =>
+        String((item as unknown as { _id: unknown })._id) === parentCommentId && !item.hidden);
+      if (!parent) throw new NotFoundException('Comment not found');
+      const parentWithId = parent as typeof parent & { _id: Types.ObjectId };
+      parentId = new Types.ObjectId(String(parentWithId.parentCommentId ?? parentWithId._id));
+    }
     const post = await this.posts.findOneAndUpdate({ _id: id, status: 'Published' }, {
-      $push: { comments: { userId: user.userId, body: text } },
+      $push: { comments: { userId: user.userId, body: text, ...(parentId ? { parentCommentId: parentId } : {}) } },
     }, { returnDocument: 'after' });
     if (!post) throw new NotFoundException('Post not found');
-    return post.comments.at(-1);
+    const created = post.comments.at(-1) as unknown as { _id: unknown };
+    return this.commentWithAuthor(String(post._id), String(created._id));
+  }
+
+  private async commentWithAuthor(postId: string, commentId: string) {
+    const post = await this.posts.findById(postId).populate('comments.userId', 'name status').lean();
+    const comment = post?.comments.find((item) => String((item as unknown as { _id: unknown })._id) === commentId);
+    return comment ? this.decorateCommentAuthor(comment) : null;
+  }
+
+  @HttpPost(':id/comments/:commentId/like')
+  @UseGuards(JwtAuthGuard)
+  async likeComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: { userId: string },
+  ) {
+    const post = await this.posts.findOneAndUpdate(
+      { _id: id, status: 'Published', hidden: false, comments: { $elemMatch: { _id: commentId, hidden: { $ne: true } } } },
+      { $addToSet: { 'comments.$.likes': new Types.ObjectId(user.userId) } },
+      { returnDocument: 'after' },
+    );
+    if (!post) throw new NotFoundException('Comment not found');
+    const comment = post.comments.find((item) =>
+      String((item as typeof item & { _id: unknown })._id) === commentId);
+    return { likeCount: comment?.likes?.length ?? 0, liked: true };
+  }
+
+  @Delete(':id/comments/:commentId/like')
+  @UseGuards(JwtAuthGuard)
+  async unlikeComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: { userId: string },
+  ) {
+    const post = await this.posts.findOneAndUpdate(
+      { _id: id, status: 'Published', hidden: false, comments: { $elemMatch: { _id: commentId, hidden: { $ne: true } } } },
+      { $pull: { 'comments.$.likes': new Types.ObjectId(user.userId) } },
+      { returnDocument: 'after' },
+    );
+    if (!post) throw new NotFoundException('Comment not found');
+    const comment = post.comments.find((item) =>
+      String((item as typeof item & { _id: unknown })._id) === commentId);
+    return { likeCount: comment?.likes?.length ?? 0, liked: false };
   }
 
   @Patch(':id/comments/:commentId')
@@ -338,7 +419,7 @@ export class PostsController {
       { $set: { 'comments.$.body': text } }, { returnDocument: 'after' },
     );
     if (!post) throw new NotFoundException('Comment not found');
-    return post.comments.find((comment) => String((comment as typeof comment & { _id: string })._id) === commentId);
+    return this.commentWithAuthor(String(post._id), commentId);
   }
 
   @Delete(':id/comments/:commentId')
@@ -350,9 +431,19 @@ export class PostsController {
     @Body('confirm') confirm: boolean,
   ) {
     if (confirm !== true) throw new BadRequestException('Confirm the comment deletion to continue');
+    const source = await this.posts.findOne({
+      _id: id, comments: { $elemMatch: { _id: commentId, userId: user.userId } },
+    }).select('comments').lean();
+    const target = source?.comments.find((item) =>
+      String((item as unknown as { _id: unknown })._id) === commentId);
+    if (!target) throw new NotFoundException('Comment not found');
+    const targetWithId = target as typeof target & { _id: Types.ObjectId };
+    const removeCriteria = targetWithId.parentCommentId
+      ? { _id: targetWithId._id, userId: new Types.ObjectId(user.userId) }
+      : { $or: [{ _id: targetWithId._id }, { parentCommentId: targetWithId._id }] };
     const post = await this.posts.findOneAndUpdate(
-      { _id: id, 'comments._id': commentId, 'comments.userId': user.userId },
-      { $pull: { comments: { _id: commentId, userId: user.userId } } }, { returnDocument: 'after' },
+      { _id: id, comments: { $elemMatch: { _id: commentId, userId: user.userId } } },
+      { $pull: { comments: removeCriteria } }, { returnDocument: 'after' },
     );
     if (!post) throw new NotFoundException('Comment not found');
     return { message: 'Comment deleted' };
@@ -367,8 +458,8 @@ export class PostsController {
 
   private validateImages(images: string[]) {
     if (images.length > 5) throw new BadRequestException('A post can have up to 5 images');
-    if (images.some((image) => typeof image !== 'string' || !/^(\/uploads\/[A-Za-z0-9._-]+|https?:\/\/\S+)$/.test(image.trim()))) {
-      throw new BadRequestException('Images must be absolute http(s) URLs or /uploads image paths');
+    if (images.some((image) => typeof image !== 'string' || !/^(\/uploads\/[A-Za-z0-9._-]+|\/api\/uploads\/image\/[a-f0-9]{24}|https?:\/\/\S+)$/.test(image.trim()))) {
+      throw new BadRequestException('Images must be absolute http(s) URLs or an uploaded image path');
     }
     return images.map((image) => image.trim());
   }

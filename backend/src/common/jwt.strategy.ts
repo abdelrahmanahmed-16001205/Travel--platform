@@ -20,6 +20,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: { sub: string; role: string }) {
     const user = await this.users.byId(payload.sub);
     if (user.status !== 'active') throw new UnauthorizedException('Account is not active');
+    if (user.lastActivityAt && Date.now() - user.lastActivityAt.getTime() > 30 * 60 * 1000) {
+      throw new UnauthorizedException('Session expired after 30 minutes of inactivity');
+    }
     await this.users.touch(user.id);
     return {
       userId: user.id,

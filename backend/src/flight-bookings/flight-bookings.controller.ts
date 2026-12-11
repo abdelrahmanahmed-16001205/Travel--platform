@@ -5,7 +5,7 @@ import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, 
 import { Type } from 'class-transformer';
 import { ApiOperation, ApiParam, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { randomBytes } from 'crypto';
-import { Connection, Model, Types } from 'mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Flight } from '../flights/flight.schema';
@@ -26,6 +26,10 @@ class HoldFlightDto {
   @IsInt() @Min(1) @Max(9) seats: number;
   @ApiProperty({ example: true })
   @IsBoolean() policiesAccepted: boolean;
+  @ApiProperty({ example: '6afd09a06116dfa5f7f324c1', required: false, description: 'Return flight for a round-trip booking (FLT-12a)' })
+  @IsOptional() @IsString() returnFlightId?: string;
+  @ApiProperty({ example: 'Economy', enum: ['Economy', 'Premium Economy', 'Business', 'First'], required: false })
+  @IsOptional() @IsIn(['Economy', 'Premium Economy', 'Business', 'First']) returnCabin?: string;
 }
 
 class PassengerInput {
@@ -49,6 +53,8 @@ class PassengersInput {
 class SeatSelectionInput {
   @ApiProperty({ type: [String], example: ['1A', '1B'] })
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) seats: string[];
+  @ApiProperty({ example: 'outbound', enum: ['outbound', 'return'], required: false })
+  @IsOptional() @IsIn(['outbound', 'return']) leg?: 'outbound' | 'return';
 }
 
 class ChangeFlightInput {
@@ -124,30 +130,75 @@ export class FlightBookingsController {
 
   private async createHold(user: { userId: string }, input: HoldFlightDto) {
     if (!input.policiesAccepted) throw new BadRequestException('Accept the airline policies before continuing');
+    const roundTrip = Boolean(input.returnFlightId || input.returnCabin);
+    if (roundTrip && (!input.returnFlightId || !input.returnCabin)) {
+      throw new BadRequestException('Provide both the return flight and its cabin for a round-trip booking');
+    }
+    if (roundTrip && input.returnFlightId === input.flightId) {
+      throw new BadRequestException('Choose a different flight for the return leg');
+    }
     return runAtomic(this.connection, async (session) => {
-      const flight = await this.flights.findOneAndUpdate({
-        _id: input.flightId,
-        status: 'Scheduled',
-        $expr: {
-          $let: {
-            vars: { cabin: { $arrayElemAt: [{ $filter: { input: '$cabins', as: 'item', cond: { $eq: ['$$item.category', input.cabin] } } }, 0] } },
-            in: { $gte: [{ $subtract: ['$$cabin.seats', { $add: ['$$cabin.bookedSeats', '$$cabin.heldSeats'] }] }, input.seats] },
-          },
-        },
-      }, { $inc: { 'cabins.$[cabin].heldSeats': input.seats } }, {
-        returnDocument: 'after', session, arrayFilters: [{ 'cabin.category': input.cabin }],
-      });
-      if (!flight) throw new BadRequestException('Those seats are no longer available');
-      const cabin = flight.cabins.find((item) => item.category === input.cabin)!;
+      const outbound = await this.holdSeats(session, input.flightId, input.cabin, input.seats);
+      const outboundCabin = outbound.cabins.find((item) => item.category === input.cabin)!;
+      const segments: {
+        flightId: Types.ObjectId; cabin: string; seats: number; total: number; seatNumbers: string[];
+      }[] = [{
+        flightId: outbound._id,
+        cabin: input.cabin,
+        seats: input.seats,
+        total: this.round2(outboundCabin.price * input.seats),
+        seatNumbers: [],
+      }];
+      let returnFlight: (Flight & { _id: Types.ObjectId }) | null = null;
+      if (roundTrip) {
+        returnFlight = await this.holdSeats(session, input.returnFlightId!, input.returnCabin!, input.seats);
+        const returnCabin = returnFlight.cabins.find((item) => item.category === input.returnCabin)!;
+        segments.push({
+          flightId: returnFlight._id,
+          cabin: input.returnCabin!,
+          seats: input.seats,
+          total: this.round2(returnCabin.price * input.seats),
+          seatNumbers: [],
+        });
+      }
+      const total = this.round2(segments.reduce((sum, segment) => sum + segment.total, 0));
       const [created] = await this.bookings.create([{
         reference: `FL-${randomBytes(5).toString('hex').toUpperCase()}`,
-        userId: new Types.ObjectId(user.userId), flightId: flight._id,
-        cabin: input.cabin, seats: input.seats, total: cabin.price * input.seats,
+        userId: new Types.ObjectId(user.userId), flightId: outbound._id,
+        cabin: input.cabin,
+        returnFlightId: returnFlight?._id,
+        returnCabin: returnFlight ? input.returnCabin : undefined,
+        segments,
+        seats: input.seats, total,
         status: 'Pending Payment', holdExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
         policiesAccepted: true, policiesAcceptedAt: new Date(),
       }], { session });
       return created;
     });
+  }
+
+  /** Atomically hold `seats` in one cabin of one flight, returning the updated flight. */
+  private async holdSeats(session: ClientSession | undefined, flightId: string, cabin: string, seats: number) {
+    const query = this.flights.findOneAndUpdate({
+      _id: flightId,
+      status: 'Scheduled',
+      $expr: {
+        $let: {
+          vars: { cabin: { $arrayElemAt: [{ $filter: { input: '$cabins', as: 'item', cond: { $eq: ['$$item.category', cabin] } } }, 0] } },
+          in: { $gte: [{ $subtract: ['$$cabin.seats', { $add: ['$$cabin.bookedSeats', '$$cabin.heldSeats'] }] }, seats] },
+        },
+      },
+    }, { $inc: { 'cabins.$[cabin].heldSeats': seats } }, {
+      returnDocument: 'after', arrayFilters: [{ 'cabin.category': cabin }],
+    });
+    if (session) query.session(session);
+    const flight = await query;
+    if (!flight) throw new BadRequestException('Those seats are no longer available');
+    return flight;
+  }
+
+  private round2(value: number): number {
+    return Math.round(value * 100) / 100;
   }
 
   @Get('mine')
@@ -171,22 +222,30 @@ export class FlightBookingsController {
   }
 
   @Get(':bookingId/seats')
-  async seatMap(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
+  async seatMap(
+    @Param('bookingId') bookingId: string,
+    @CurrentUser() user: { userId: string },
+    @Query('leg') leg?: string,
+  ) {
     const booking = await this.selectionBooking(bookingId, user.userId);
-    const flight = await this.flights.findById(booking.flightId);
+    const legName = leg === 'return' ? 'return' : 'outbound';
+    const target = this.segmentOf(booking, legName);
+    const flight = await this.flights.findById(target.flightId);
     if (!flight) throw new NotFoundException('Flight not found');
-    const cabin = flight.cabins.find((item) => item.category === booking.cabin);
+    const cabin = flight.cabins.find((item) => item.category === target.cabin);
     if (!cabin) throw new BadRequestException('Cabin is no longer available');
     const all = this.buildSeatMap(cabin.seats);
-    const taken = await this.takenSeats(booking);
+    const selected = target.seatNumbers ?? [];
+    const taken = await this.takenSeats(booking, target.flightId, target.cabin);
     return {
       bookingId: String(booking._id),
+      leg: legName,
       flightId: String(flight._id),
-      cabin: booking.cabin,
-      seatCount: booking.seats,
-      selected: booking.seatNumbers,
-      available: all.filter((seat) => !taken.includes(seat) || booking.seatNumbers.includes(seat)),
-      taken: taken.filter((seat) => !booking.seatNumbers.includes(seat)),
+      cabin: target.cabin,
+      seatCount: target.seats,
+      selected,
+      available: all.filter((seat) => !taken.includes(seat) || selected.includes(seat)),
+      taken: taken.filter((seat) => !selected.includes(seat)),
     };
   }
 
@@ -196,27 +255,42 @@ export class FlightBookingsController {
     @CurrentUser() user: { userId: string },
     @Body() input: SeatSelectionInput,
   ) {
-    const booking = await this.selectionBooking(bookingId, user.userId);
-    const flight = await this.flights.findById(booking.flightId);
-    if (!flight) throw new NotFoundException('Flight not found');
-    const cabin = flight.cabins.find((item) => item.category === booking.cabin);
-    if (!cabin) throw new BadRequestException('Cabin is no longer available');
+    return runAtomic(this.connection, async (session) => {
+      const booking = await this.selectionBooking(bookingId, user.userId, session);
+      const legName = input.leg === 'return' ? 'return' : 'outbound';
+      const target = this.segmentOf(booking, legName);
+      const flightQuery = this.flights.findById(target.flightId);
+      if (session) flightQuery.session(session);
+      const flight = await flightQuery;
+      if (!flight) throw new NotFoundException('Flight not found');
+      const cabin = flight.cabins.find((item) => item.category === target.cabin);
+      if (!cabin) throw new BadRequestException('Cabin is no longer available');
 
-    const seats = input.seats.map((seat) => seat.trim().toUpperCase());
-    if (seats.length !== booking.seats) {
-      throw new BadRequestException(`Choose exactly ${booking.seats} seat(s) for this booking`);
-    }
-    if (new Set(seats).size !== seats.length) throw new BadRequestException('Choose each seat only once');
-    const all = this.buildSeatMap(cabin.seats);
-    const invalid = seats.filter((seat) => !all.includes(seat));
-    if (invalid.length) throw new BadRequestException(`Unknown seat(s) for this cabin: ${invalid.join(', ')}`);
-    const taken = await this.takenSeats(booking);
-    const conflict = seats.filter((seat) => taken.includes(seat));
-    if (conflict.length) throw new BadRequestException(`Seat(s) already taken: ${conflict.join(', ')}`);
+      const seats = input.seats.map((seat) => seat.trim().toUpperCase());
+      if (seats.length !== target.seats) {
+        throw new BadRequestException(`Choose exactly ${target.seats} seat(s) for this booking`);
+      }
+      if (new Set(seats).size !== seats.length) throw new BadRequestException('Choose each seat only once');
+      const all = this.buildSeatMap(cabin.seats);
+      const invalid = seats.filter((seat) => !all.includes(seat));
+      if (invalid.length) throw new BadRequestException(`Unknown seat(s) for this cabin: ${invalid.join(', ')}`);
+      const taken = await this.takenSeats(booking, target.flightId, target.cabin, session);
+      const conflict = seats.filter((seat) => taken.includes(seat));
+      if (conflict.length) throw new BadRequestException(`Seat(s) already taken: ${conflict.join(', ')}`);
 
-    booking.seatNumbers = seats;
-    await booking.save();
-    return booking;
+      // Two laptops can read `taken` in the same instant, before either saves.
+      // Writing the flight inside the transaction makes the second transaction
+      // conflict; it retries, re-reads and is refused instead of double-booking.
+      await this.flights.updateOne({ _id: flight._id }, { $inc: { seatMapVersion: 1 } }, { session });
+      if (booking.segments?.length) {
+        const index = legName === 'return' ? 1 : 0;
+        if (!booking.segments[index]) booking.segments[index] = { flightId: target.flightId, cabin: target.cabin, seats: target.seats, total: 0, seatNumbers: [] } as never;
+        booking.segments[index].seatNumbers = seats;
+      }
+      if (legName === 'outbound') booking.seatNumbers = seats;
+      await booking.save({ session });
+      return booking;
+    });
   }
 
   @Patch(':bookingId/seat')
@@ -267,12 +341,26 @@ export class FlightBookingsController {
       throw new BadRequestException('Not enough seats left in that cabin');
     }
 
+    const returnFlight = booking.returnFlightId ? await this.flights.findById(booking.returnFlightId) : null;
+    const returnCabin = returnFlight && booking.returnCabin
+      ? returnFlight.cabins.find((item) => item.category === booking.returnCabin)
+      : undefined;
+    const returnFare = returnCabin?.price ?? 0;
     const fareTotal = booking.passengers.length
-      ? booking.passengers.reduce((sum, passenger) => sum + newCabin.price * (passenger.type === 'infant' ? 0.1 : 1), 0)
-      : newCabin.price * booking.seats;
-    const baggageTotal = booking.passengers.reduce((sum, passenger) => sum + (passenger.extraBags ?? 0) * newFlight.extraBagPrice, 0);
+      ? booking.passengers.reduce(
+          (sum, passenger) => sum + (newCabin.price + returnFare) * (passenger.type === 'infant' ? 0.1 : 1),
+          0,
+        )
+      : (newCabin.price + returnFare) * booking.seats;
+    const baggageTotal = booking.passengers.reduce(
+      (sum, passenger) => sum + (passenger.extraBags ?? 0) * (newFlight.extraBagPrice + (returnFlight?.extraBagPrice ?? 0)),
+      0,
+    );
     const newTotal = Math.round((fareTotal + baggageTotal) * 100) / 100;
     const previousTotal = booking.total;
+    const outboundFareTotal = booking.passengers.length
+      ? booking.passengers.reduce((sum, passenger) => sum + newCabin.price * (passenger.type === 'infant' ? 0.1 : 1), 0)
+      : newCabin.price * booking.seats;
 
     let updated: (FlightBooking & { _id: Types.ObjectId }) | null = null;
     await runAtomic(this.connection, async (session) => {
@@ -297,9 +385,18 @@ export class FlightBookingsController {
       });
       if (!acquired) throw new BadRequestException('Those seats are no longer available');
 
+      const changes: Record<string, unknown> = {
+        flightId: newFlight._id, cabin: cabinName, total: newTotal, seatNumbers: [],
+      };
+      if (booking.segments?.length) {
+        changes['segments.0.flightId'] = newFlight._id;
+        changes['segments.0.cabin'] = cabinName;
+        changes['segments.0.total'] = Math.round(outboundFareTotal * 100) / 100;
+        changes['segments.0.seatNumbers'] = [];
+      }
       updated = await this.bookings.findOneAndUpdate(
         { _id: booking._id, status: 'Confirmed' },
-        { $set: { flightId: newFlight._id, cabin: cabinName, total: newTotal, seatNumbers: [] } },
+        { $set: changes },
         { returnDocument: 'after', session },
       ) as FlightBooking & { _id: Types.ObjectId } | null;
     });
@@ -359,6 +456,17 @@ export class FlightBookingsController {
       throw new BadRequestException('An e-ticket is issued after payment confirmation');
     }
     const flight = booking.flightId as unknown as Flight;
+    const returnFlight = booking.returnFlightId
+      ? await this.flights.findById(booking.returnFlightId).lean() as unknown as (Flight & { _id: Types.ObjectId }) | null
+      : null;
+    const flightSummary = (value: Flight & { _id?: Types.ObjectId }) => value ? {
+      id: String(value._id ?? ''),
+      flightNumber: value.flightNumber,
+      departureAirport: value.departureAirport,
+      arrivalAirport: value.arrivalAirport,
+      departureAt: value.departureAt,
+      arrivalAt: value.arrivalAt,
+    } : null;
     return {
       ticketNumber: `ET-${booking.reference.replace(/^FL-/, '')}-${String(booking.seats).padStart(2, '0')}`,
       reference: booking.reference,
@@ -367,14 +475,10 @@ export class FlightBookingsController {
       passengerCount: booking.passengers.length || booking.seats,
       passengers: booking.passengers,
       seats: booking.seatNumbers,
-      flight: flight ? {
-        id: String((flight as unknown as { _id: Types.ObjectId })._id),
-        flightNumber: flight.flightNumber,
-        departureAirport: flight.departureAirport,
-        arrivalAirport: flight.arrivalAirport,
-        departureAt: flight.departureAt,
-        arrivalAt: flight.arrivalAt,
-      } : null,
+      flight: flightSummary(flight),
+      returnFlight: flightSummary(returnFlight as Flight & { _id?: Types.ObjectId }),
+      returnCabin: booking.returnCabin,
+      returnSeats: booking.segments?.[1]?.seatNumbers ?? [],
       cabin: booking.cabin,
       total: booking.total,
       ...(await this.payments.bookingPaymentStatus('FlightBooking', bookingId)),
@@ -385,7 +489,8 @@ export class FlightBookingsController {
   @ApiOperation({ summary: 'Get one of your flight bookings (FLT-25)' })
   async detail(@Param('bookingId') bookingId: string, @CurrentUser() user: { userId: string }) {
     if (!Types.ObjectId.isValid(bookingId)) throw new BadRequestException('Enter a valid booking id');
-    const booking = await this.bookings.findOne({ _id: bookingId, userId: user.userId }).populate('flightId').lean();
+    const booking = await this.bookings.findOne({ _id: bookingId, userId: user.userId })
+      .populate('flightId').populate('returnFlightId').lean();
     if (!booking) throw new NotFoundException('Booking not found');
     return { ...booking, ...(await this.payments.bookingPaymentStatus('FlightBooking', bookingId)) };
   }
@@ -423,12 +528,17 @@ export class FlightBookingsController {
         { _id: booking._id, status: 'Confirmed' }, { $set: { status: 'Cancelled' } }, { session },
       );
       if (!cancelled.modifiedCount) throw new BadRequestException('This booking has already changed');
-      const inventory = await this.flights.updateOne(
-        { _id: booking.flightId },
-        { $inc: { 'cabins.$[cabin].bookedSeats': -booking.seats } },
-        { session, arrayFilters: [{ 'cabin.category': booking.cabin, 'cabin.bookedSeats': { $gte: booking.seats } }] },
-      );
-      if (!inventory.modifiedCount) throw new BadRequestException('Could not release the booked seats');
+      const legs = booking.segments?.length
+        ? booking.segments
+        : [{ flightId: booking.flightId, cabin: booking.cabin, seats: booking.seats }];
+      for (const leg of legs) {
+        const inventory = await this.flights.updateOne(
+          { _id: leg.flightId },
+          { $inc: { 'cabins.$[cabin].bookedSeats': -leg.seats } },
+          { session, arrayFilters: [{ 'cabin.category': leg.cabin, 'cabin.bookedSeats': { $gte: leg.seats } }] },
+        );
+        if (!inventory.modifiedCount) throw new BadRequestException('Could not release the booked seats');
+      }
     });
     return { reference: booking.reference, status: 'Cancelled', refundAmount: quote.refundAmount, ...refund };
   }
@@ -447,6 +557,12 @@ export class FlightBookingsController {
     if (!flight) throw new NotFoundException('Flight not found');
     const cabin = flight.cabins.find((item) => item.category === booking.cabin);
     if (!cabin) throw new BadRequestException('Cabin is no longer available');
+    const returnFlight = booking.returnFlightId ? await this.flights.findById(booking.returnFlightId) : null;
+    if (booking.returnFlightId && !returnFlight) throw new NotFoundException('Return flight not found');
+    const returnCabin = returnFlight && booking.returnCabin
+      ? returnFlight.cabins.find((item) => item.category === booking.returnCabin)
+      : undefined;
+    if (booking.returnFlightId && !returnCabin) throw new BadRequestException('Return cabin is no longer available');
 
     const passengers = input.passengers.map((passenger) => {
       const birthDate = new Date(passenger.dateOfBirth);
@@ -466,17 +582,27 @@ export class FlightBookingsController {
     if (!adults || infants > adults) throw new BadRequestException('Include an adult for every infant');
     if (seated !== booking.seats) throw new BadRequestException('Passenger count must match the held seats');
 
-    const fareTotal = passengers.reduce((total, passenger) => total + cabin.price * (passenger.type === 'infant' ? 0.1 : 1), 0);
-    const baggageTotal = passengers.reduce((total, passenger) => total + passenger.extraBags * flight.extraBagPrice, 0);
+    const fareTotal = passengers.reduce(
+      (total, passenger) => total + (cabin.price + (returnCabin?.price ?? 0)) * (passenger.type === 'infant' ? 0.1 : 1),
+      0,
+    );
+    const baggagePrice = flight.extraBagPrice + (returnFlight?.extraBagPrice ?? 0);
+    const baggageTotal = passengers.reduce((total, passenger) => total + passenger.extraBags * baggagePrice, 0);
     booking.passengers = passengers;
-    booking.total = Math.round((fareTotal + baggageTotal) * 100) / 100;
+    booking.total = this.round2(fareTotal + baggageTotal);
+    const segmentTotal = (price: number) =>
+      this.round2(passengers.reduce((total, passenger) => total + price * (passenger.type === 'infant' ? 0.1 : 1), 0));
+    if (booking.segments?.length) {
+      booking.segments[0].total = segmentTotal(cabin.price);
+      if (booking.segments[1] && returnCabin) booking.segments[1].total = segmentTotal(returnCabin.price);
+    }
     await booking.save();
     return booking;
   }
 
-  private async selectionBooking(bookingId: string, userId: string) {
+  private async selectionBooking(bookingId: string, userId: string, session?: ClientSession) {
     if (!Types.ObjectId.isValid(bookingId)) throw new BadRequestException('Enter a valid booking id');
-    const booking = await this.bookings.findOne({
+    const query = this.bookings.findOne({
       _id: bookingId,
       userId,
       $or: [
@@ -484,22 +610,74 @@ export class FlightBookingsController {
         { status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } },
       ],
     });
+    if (session) query.session(session);
+    const booking = await query;
     if (!booking) throw new NotFoundException('Active booking not found');
     return booking;
   }
 
-  private async takenSeats(booking: FlightBooking & { _id: Types.ObjectId }) {
-    const others = await this.bookings.find({
-      _id: { $ne: booking._id },
+  private segmentOf(
+    booking: FlightBooking & { _id: Types.ObjectId },
+    leg: 'outbound' | 'return',
+  ): { flightId: Types.ObjectId; cabin: string; seats: number; seatNumbers: string[] } {
+    if (leg === 'return') {
+      if (!booking.returnFlightId || !booking.returnCabin) {
+        throw new BadRequestException('This booking has no return segment');
+      }
+      return booking.segments?.[1] ?? {
+        flightId: booking.returnFlightId,
+        cabin: booking.returnCabin,
+        seats: booking.seats,
+        seatNumbers: [],
+      };
+    }
+    return booking.segments?.[0] ?? {
       flightId: booking.flightId,
       cabin: booking.cabin,
-      seatNumbers: { $exists: true, $ne: [] },
+      seats: booking.seats,
+      seatNumbers: booking.seatNumbers ?? [],
+    };
+  }
+
+  private async takenSeats(
+    booking: FlightBooking & { _id: Types.ObjectId },
+    flightId: Types.ObjectId | string,
+    cabin: string,
+    session?: ClientSession,
+  ) {
+    const query = this.bookings.find({
+      _id: { $ne: booking._id },
       $or: [
-        { status: 'Confirmed' },
-        { status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } },
+        { flightId, cabin },
+        { returnFlightId: flightId, returnCabin: cabin },
       ],
-    }).select('seatNumbers').lean();
-    return [...new Set(others.flatMap((item) => item.seatNumbers ?? []))];
+      $and: [{
+        $or: [
+          { status: 'Confirmed' },
+          { status: 'Pending Payment', holdExpiresAt: { $gt: new Date() } },
+        ],
+      }],
+    }).select('flightId cabin returnFlightId returnCabin segments seatNumbers').lean();
+    if (session) query.session(session);
+    const others = await query as unknown as Array<{
+      flightId?: Types.ObjectId | string;
+      cabin?: string;
+      returnFlightId?: Types.ObjectId | string;
+      returnCabin?: string;
+      seatNumbers?: string[];
+      segments?: { seatNumbers?: string[] }[];
+    }>;
+    const target = String(flightId);
+    const seats: string[] = [];
+    for (const other of others) {
+      if (String(other.flightId ?? '') === target && other.cabin === cabin) {
+        seats.push(...(other.segments?.[0]?.seatNumbers ?? other.seatNumbers ?? []));
+      }
+      if (other.returnFlightId && String(other.returnFlightId) === target && other.returnCabin === cabin) {
+        seats.push(...(other.segments?.[1]?.seatNumbers ?? []));
+      }
+    }
+    return [...new Set(seats)];
   }
 
   private buildSeatMap(seatCount: number) {

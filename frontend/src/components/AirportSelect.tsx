@@ -8,6 +8,7 @@ export type AirportOption = {
   name: string;
   city?: string;
   country?: string;
+  timeZone?: string;
 };
 
 export default function AirportSelect({

@@ -5,6 +5,8 @@ import { Schema as MongooseSchema, Types } from 'mongoose';
 export class PostComment {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true }) userId: Types.ObjectId;
   @Prop({ required: true, maxlength: 500 }) body: string;
+  @Prop({ type: MongooseSchema.Types.ObjectId }) parentCommentId?: Types.ObjectId;
+  @Prop({ type: [MongooseSchema.Types.ObjectId], ref: 'User', default: [] }) likes: Types.ObjectId[];
   @Prop({ default: Date.now }) createdAt: Date;
   @Prop({ default: false }) hidden: boolean;
 }

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { CabinSeatSection } from '@/lib/flights';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 
 type SeatMapProps = {
   available: string[];
@@ -240,7 +241,7 @@ export function WholePlaneSeatMap({
                 }`}
               >
                 <span>{c.category}</span>
-                <span className={isActive ? 'text-blue-100' : 'opacity-75'}>${c.price.toLocaleString()}</span>
+                <span className={isActive ? 'text-blue-100' : 'opacity-75'}>{PLATFORM_CURRENCY} {c.price.toLocaleString()}</span>
                 <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${isActive ? 'bg-white/20 text-white' : 'bg-white/80'}`}>
                   {c.seatsRemaining} left
                 </span>
@@ -383,7 +384,7 @@ export function WholePlaneSeatMap({
                           <p className="text-[10px] opacity-80">{theme.pitch} · {theme.perks}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-xs font-bold">${cabin.price.toLocaleString()}</p>
+                          <p className="text-xs font-bold">{PLATFORM_CURRENCY} {cabin.price.toLocaleString()}</p>
                           <p className="text-[10px] opacity-75">{cabin.seatsRemaining} open</p>
                         </div>
                       </div>
@@ -563,7 +564,7 @@ export function WholePlaneSeatMap({
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-blue-50 px-3 py-2.5">
                   <span className="text-blue-700">Cabin Fare</span>
-                  <span className="font-bold text-blue-800">${inspectTarget.price.toLocaleString()}</span>
+                  <span className="font-bold text-blue-800">{PLATFORM_CURRENCY} {inspectTarget.price.toLocaleString()}</span>
                 </div>
                 {inspectTarget.cabin !== activeCabin && onSwitchCabin && (
                   <button
@@ -571,7 +572,7 @@ export function WholePlaneSeatMap({
                     onClick={() => onSwitchCabin(inspectTarget.cabin, inspectTarget.seat)}
                     className="w-full rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
                   >
-                    Switch to {inspectTarget.cabin} (${inspectTarget.price.toLocaleString()})
+                    Switch to {inspectTarget.cabin} ({PLATFORM_CURRENCY} {inspectTarget.price.toLocaleString()})
                   </button>
                 )}
               </div>

@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useState } from 'react';
 import { api, assetUrl } from '@/lib/api';
-import { CURRENCIES } from '@/lib/constants';
+import { CURRENCIES, PLATFORM_CURRENCY } from '@/lib/constants';
 import {
   BUDGET_CATEGORIES,
   TRANSPORT_MODES,
@@ -35,6 +35,7 @@ type ActivityFormProps = {
     description: string;
     time: string;
     cost?: number;
+    currency?: string;
     images: string[];
   }) => Promise<boolean>;
 };
@@ -44,6 +45,7 @@ function ActivityForm({ initial, busy, onCancel, onSubmit }: ActivityFormProps) 
   const [description, setDescription] = useState(initial?.description ?? '');
   const [time, setTime] = useState(initial?.time ?? '');
   const [cost, setCost] = useState(initial?.cost !== undefined ? String(initial.cost) : '');
+  const [currency, setCurrency] = useState(initial?.currency ?? PLATFORM_CURRENCY);
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
   const [error, setError] = useState('');
 
@@ -64,6 +66,7 @@ function ActivityForm({ initial, busy, onCancel, onSubmit }: ActivityFormProps) 
       description: description.trim(),
       time: time.trim(),
       cost: parsedCost,
+      currency: parsedCost === undefined ? undefined : currency,
       images,
     });
     if (saved) onCancel();
@@ -101,18 +104,32 @@ function ActivityForm({ initial, busy, onCancel, onSubmit }: ActivityFormProps) 
           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 sm:max-w-52">
-        Cost (USD)
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={cost}
-          onChange={(event) => setCost(event.target.value)}
-          placeholder="0.00"
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-        />
-      </label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          Cost
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={cost}
+            onChange={(event) => setCost(event.target.value)}
+            placeholder="0.00"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          Currency
+          <select
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+          >
+            {CURRENCIES.map((item) => (
+              <option key={item.code} value={item.code}>{item.code}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <ImageUpload value={images} onChange={setImages} max={5} label="Activity images" />
       <ErrorBox message={error} />
       <div className="flex gap-2">
@@ -143,7 +160,7 @@ export default function DayCard({ itineraryId, day, cities, busy, isLast, run, a
   const [budgetForm, setBudgetForm] = useState<{ category: string; amount: string; currency: string }>({
     category: BUDGET_CATEGORIES[0],
     amount: '',
-    currency: 'USD',
+    currency: PLATFORM_CURRENCY,
   });
   const [transportForm, setTransportForm] = useState<{
     mode: string;
@@ -156,7 +173,7 @@ export default function DayCard({ itineraryId, day, cities, busy, isLast, run, a
     fromCity: day.city,
     toCity: cities[0] ?? day.city,
     amount: '',
-    currency: 'USD',
+    currency: PLATFORM_CURRENCY,
   });
   const [localError, setLocalError] = useState('');
 
@@ -261,7 +278,7 @@ export default function DayCard({ itineraryId, day, cities, busy, isLast, run, a
         }),
       'Budget item added.',
     );
-    if (saved) setBudgetForm({ category: BUDGET_CATEGORIES[0], amount: '', currency: 'USD' });
+    if (saved) setBudgetForm({ category: BUDGET_CATEGORIES[0], amount: '', currency: PLATFORM_CURRENCY });
   };
 
   const deleteBudget = (index: number) => {
@@ -303,7 +320,7 @@ export default function DayCard({ itineraryId, day, cities, busy, isLast, run, a
         fromCity: day.city,
         toCity: cities[0] ?? day.city,
         amount: '',
-        currency: 'USD',
+        currency: PLATFORM_CURRENCY,
       });
     }
   };
@@ -419,7 +436,7 @@ export default function DayCard({ itineraryId, day, cities, busy, isLast, run, a
                     <p className="text-sm font-semibold text-slate-900">{activity.name}</p>
                     <div className="mt-0.5 flex flex-wrap gap-2 text-xs text-slate-500">
                       {activity.time && <span>{activity.time}</span>}
-                      {activity.cost !== undefined && <span>{formatMoney(activity.cost, 'USD')}</span>}
+                      {activity.cost !== undefined && <span>{formatMoney(activity.cost, activity.currency ?? PLATFORM_CURRENCY)}</span>}
                     </div>
                   </div>
                   {editingActivity !== index && (

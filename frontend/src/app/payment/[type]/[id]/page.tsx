@@ -91,7 +91,7 @@ function PolicyView({ data }: { data: PolicyResponse | null }) {
         {data.total !== undefined && (
           <div className="text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Due</p>
-            <p className="text-2xl font-extrabold text-blue-700 tabular-nums">{formatMoney(data.total, 'USD')}</p>
+            <p className="text-2xl font-extrabold text-blue-700 tabular-nums">{formatMoney(data.total)}</p>
           </div>
         )}
       </div>
@@ -118,7 +118,7 @@ function PolicyView({ data }: { data: PolicyResponse | null }) {
             <li>
               <strong>Extra baggage limit:</strong>{' '}
               {(baggage.maxExtraBags ?? 0) > 0
-                ? `Up to ${baggage.maxExtraBags} additional bag${baggage.maxExtraBags === 1 ? '' : 's'} at ${formatMoney(baggage.extraBagPrice ?? 0, 'USD')} per bag`
+                ? `Up to ${baggage.maxExtraBags} additional bag${baggage.maxExtraBags === 1 ? '' : 's'} at ${formatMoney(baggage.extraBagPrice ?? 0)} per bag`
                 : 'No extra checked bags permitted'}
             </li>
           </ul>
@@ -254,10 +254,13 @@ function PaymentContent() {
           method: 'POST',
           body: JSON.stringify({ confirm: true }),
         });
-        res = await api<PaymentIntentResponse>('/payments', {
-          method: 'POST',
-          body: JSON.stringify({ bookingType: type, bookingId: id }),
-        });
+        const retryPaymentId = searchParams.get('retryPaymentId');
+        res = retryPaymentId
+          ? await api<PaymentIntentResponse>(`/payments/${encodeURIComponent(retryPaymentId)}/retry`, { method: 'POST' })
+          : await api<PaymentIntentResponse>('/payments', {
+              method: 'POST',
+              body: JSON.stringify({ bookingType: type, bookingId: id }),
+            });
       }
       const clientSecret = res.clientSecret ?? res.client_secret ?? res.payment?.clientSecret;
       const paymentId = res.paymentId ?? res.payment?._id ?? res.payment?.id ?? res._id ?? res.id;
@@ -276,7 +279,7 @@ function PaymentContent() {
     <div className="mx-auto max-w-2xl animate-fade-in">
       <div className="mb-6">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-          {type === 'flight-change' ? 'Complete your flight change' : `Complete your ${type} booking`}
+          {type === 'flight-change' ? 'Complete your flight change' : searchParams.get('retryPaymentId') ? `Retry payment for your ${type} booking` : `Complete your ${type} booking`}
         </h1>
         <div className="mt-4 flex items-center gap-3 text-sm">
           <span className={`rounded-full px-3 py-1 font-semibold ${!intent ? 'bg-blue-600 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
@@ -302,13 +305,13 @@ function PaymentContent() {
                 {changeQuote.previousFlight} ({changeQuote.previousCabin}) → {changeQuote.newFlight} ({changeQuote.cabin})
               </p>
               <div className="flex justify-between text-slate-600">
-                <span>Current booking total</span><span>{formatMoney(changeQuote.previousTotal, 'USD')}</span>
+                <span>Current booking total</span><span>{formatMoney(changeQuote.previousTotal)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
-                <span>New flight total</span><span>{formatMoney(changeQuote.newTotal, 'USD')}</span>
+                <span>New flight total</span><span>{formatMoney(changeQuote.newTotal)}</span>
               </div>
               <div className="flex justify-between border-t border-blue-200 pt-3 font-bold text-blue-800">
-                <span>Additional payment due</span><span>{formatMoney(changeQuote.priceDifference, 'USD')}</span>
+                <span>Additional payment due</span><span>{formatMoney(changeQuote.priceDifference)}</span>
               </div>
             </div>
           ) : <PolicyView data={policies} />}
@@ -330,7 +333,7 @@ function PaymentContent() {
             disabled={!accepted || busy || (type === 'flight-change' && !changeQuote)}
             className="rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? 'Preparing checkout...' : 'Accept and continue to payment →'}
+            {busy ? 'Preparing checkout...' : searchParams.get('retryPaymentId') ? 'Accept and retry payment →' : 'Accept and continue to payment →'}
           </button>
         </div>
       ) : (
