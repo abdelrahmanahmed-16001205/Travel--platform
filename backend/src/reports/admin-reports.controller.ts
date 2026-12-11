@@ -85,6 +85,37 @@ export class AdminReportsController {
     return report;
   }
 
+  @Patch('admin/content/:type/:id')
+  @ApiOperation({ summary: 'Hide or delete any post, comment, review or itinerary directly (GEN-10)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { action: { type: 'string', enum: ['hide', 'delete'], example: 'hide' }, confirm: { type: 'boolean', example: true } },
+      required: ['action'],
+    },
+  })
+  async moderateContent(
+    @Param('type') type: string,
+    @Param('id') id: string,
+    @Body() body: { action?: 'hide' | 'delete'; confirm?: boolean },
+    @CurrentUser() admin: { userId: string },
+  ) {
+    const action = body?.action === 'hide' ? 'hide' : 'delete';
+    if (body?.confirm !== true) throw new BadRequestException('Confirm the moderation action');
+    if (!['post', 'comment', 'review', 'itinerary'].includes(type)) {
+      throw new BadRequestException('Type must be post, comment, review or itinerary');
+    }
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Enter a valid content id');
+    await this.applyAction(type, new Types.ObjectId(id), action);
+    await this.auditLogs.create({
+      adminId: admin.userId,
+      action: action === 'hide' ? 'content_hide' : 'content_delete',
+      entityType: type,
+      entityId: new Types.ObjectId(id),
+    });
+    return { message: action === 'hide' ? 'Content hidden' : 'Content deleted', type, id, action };
+  }
+
   @Delete('admin/content/:type/:id')
   @ApiOperation({ summary: 'Moderate a piece of content directly (GEN-10)' })
   @ApiBody({ schema: { type: 'object', properties: { confirm: { type: 'boolean', example: true } }, required: ['confirm'] } })

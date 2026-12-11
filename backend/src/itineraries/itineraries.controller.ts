@@ -63,12 +63,14 @@ export class ItinerariesController {
     @Query('country') country?: string,
     @Query('page') page = '1',
     @Query('limit') limit = '10',
-    @CurrentUser() user?: { userId: string },
+    @CurrentUser() user?: { userId: string; role?: string },
   ) {
     const pageNo = Math.max(1, Number(page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(limit) || 10));
-    const visibility: Record<string, unknown>[] = [{ visibility: 'Public', hidden: false }];
-    if (user?.userId) visibility.push({ ownerId: new Types.ObjectId(user.userId), hidden: false });
+    const visibility: Record<string, unknown>[] = user?.role === 'admin'
+      ? [{}]
+      : [{ visibility: 'Public', hidden: false }];
+    if (user?.userId && user.role !== 'admin') visibility.push({ ownerId: new Types.ObjectId(user.userId) });
     const filter: Record<string, unknown> = { $or: visibility };
     if (country) filter.countries = country;
     if (search.trim()) {
@@ -178,11 +180,13 @@ export class ItinerariesController {
   @ApiQuery({ name: 'currency', required: false, example: 'USD', description: 'Target ISO currency for the converted budget summary' })
   async getOne(
     @Param('id') id: string,
-    @CurrentUser() user?: { userId: string },
+    @CurrentUser() user?: { userId: string; role?: string },
     @Query('currency') currency?: string,
   ) {
-    const itinerary = await this.itineraries.findOne({ _id: id, hidden: false }).populate('ownerId', 'name').lean();
-    if (!itinerary || (itinerary.visibility !== 'Public' && String(itinerary.ownerId?._id ?? itinerary.ownerId) !== user?.userId)) {
+    const itinerary = await this.itineraries.findOne({ _id: id }).populate('ownerId', 'name').lean();
+    const isOwner = Boolean(itinerary && user?.userId && String(itinerary.ownerId?._id ?? itinerary.ownerId) === user.userId);
+    const isAdmin = user?.role === 'admin';
+    if (!itinerary || (itinerary.hidden && !isOwner && !isAdmin) || (!itinerary.hidden && itinerary.visibility !== 'Public' && !isOwner && !isAdmin)) {
       throw new NotFoundException('Itinerary not found');
     }
     const days = itinerary.days.map((day, index) => {
@@ -739,10 +743,12 @@ export class ItinerariesController {
     return itinerary;
   }
 
-  private async visibleItinerary(id: string, user?: { userId: string }) {
+  private async visibleItinerary(id: string, user?: { userId: string; role?: string }) {
     if (!Types.ObjectId.isValid(id)) throw new NotFoundException('Itinerary not found');
-    const itinerary = await this.itineraries.findOne({ _id: id, hidden: false }).lean();
-    if (!itinerary || (itinerary.visibility !== 'Public' && String(itinerary.ownerId) !== user?.userId)) {
+    const itinerary = await this.itineraries.findOne({ _id: id }).lean();
+    const isOwner = Boolean(itinerary && user?.userId && String(itinerary.ownerId) === user.userId);
+    const isAdmin = user?.role === 'admin';
+    if (!itinerary || (itinerary.hidden && !isOwner && !isAdmin) || (!itinerary.hidden && itinerary.visibility !== 'Public' && !isOwner && !isAdmin)) {
       throw new NotFoundException('Itinerary not found');
     }
     return itinerary;

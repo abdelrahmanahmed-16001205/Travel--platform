@@ -13,11 +13,12 @@ export class NotificationsController {
   @Get()
   async list(@CurrentUser() user: { userId: string }, @Query('page') page = '1') {
     const pageNo = Math.max(1, Number(page) || 1);
-    const [items, unreadCount] = await Promise.all([
+    const [items, unreadCount, total] = await Promise.all([
       this.notifications.find({ userId: user.userId }).sort({ createdAt: -1 }).skip((pageNo - 1) * 10).limit(10).lean(),
       this.notifications.countDocuments({ userId: user.userId, read: false }),
+      this.notifications.countDocuments({ userId: user.userId }),
     ]);
-    return { items, unreadCount, page: pageNo, pageSize: 10 };
+    return { items, unreadCount, total, page: pageNo, pageSize: 10 };
   }
 
   @Patch(':id/read')

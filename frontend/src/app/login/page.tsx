@@ -20,10 +20,25 @@ export default function LoginPage() {
     setError('');
     setBusy(true);
     try {
-      await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      const session = await api<{ user?: { role?: string } }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
       await refresh();
       const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
-      router.push(safeNextUrl(nextParam));
+      const roleHome = (() => {
+        switch (session?.user?.role) {
+          case 'admin':
+            return '/admin';
+          case 'airline_moderator':
+            return '/moderator/airline';
+          case 'hotel_moderator':
+            return '/moderator/hotel';
+          default:
+            return '/';
+        }
+      })();
+      router.push(nextParam ? safeNextUrl(nextParam) : roleHome);
     } catch (err: unknown) {
       setError(errorMessage(err));
     } finally {

@@ -128,20 +128,30 @@ export class PostsController {
   }
 
   @Get('authors/:authorId')
-  @ApiOperation({ summary: 'List published posts by one author (PST-09)' })
+  @ApiOperation({ summary: 'List published posts and public itineraries by one author (PST-09, BLG-12)' })
   async authorPosts(@Param('authorId') authorId: string, @Query('page') page = '1') {
     const pageNo = Math.max(1, Number(page) || 1);
     const filter = { authorId, status: 'Published', hidden: false };
-    const [items, total] = await Promise.all([
+    const [user, items, total, itineraries] = await Promise.all([
+      Types.ObjectId.isValid(authorId)
+        ? this.users.findById(authorId).select('name createdAt').lean()
+        : Promise.resolve(null),
       this.posts.find(filter).populate('authorId', 'name').sort({ createdAt: -1 })
         .skip((pageNo - 1) * 10).limit(10).lean(),
       this.posts.countDocuments(filter),
+      Types.ObjectId.isValid(authorId)
+        ? this.itineraries.find({ ownerId: authorId, visibility: 'Public', hidden: false })
+          .select('title countries startDate days').sort({ updatedAt: -1 }).limit(10).lean()
+        : Promise.resolve([]),
     ]);
-    const firstAuthor = items[0]?.authorId as unknown as { _id?: unknown; id?: string; name?: string } | undefined;
-    const author = firstAuthor
-      ? { _id: String(firstAuthor._id ?? firstAuthor.id ?? authorId), name: firstAuthor.name ?? 'Unknown author' }
+    const author = user
+      ? {
+          _id: String((user as { _id?: unknown })._id ?? authorId),
+          name: user.name ?? 'Unknown author',
+          createdAt: (user as { createdAt?: Date }).createdAt,
+        }
       : null;
-    return { author, items, page: pageNo, pageSize: 10, total };
+    return { author, items, itineraries, page: pageNo, pageSize: 10, total };
   }
 
   @Get('images')
@@ -237,12 +247,18 @@ export class PostsController {
     const authorId = String(typeof authorRef === 'object' && authorRef ? (authorRef._id ?? authorRef.id ?? '') : (authorRef ?? ''));
     const isOwner = Boolean(user?.userId) && authorId === user?.userId;
     const isAdmin = user?.role === 'admin';
-    const visible = post.hidden ? isAdmin : post.status === 'Published' || isOwner || isAdmin;
+    const visible = post.hidden ? (isAdmin || isOwner) : post.status === 'Published' || isOwner || isAdmin;
     if (!visible) return null;
     return {
       ...post,
       comments: post.comments
-        .filter((comment) => !comment.hidden)
+        .filter((comment) => {
+          if (!comment.hidden) return true;
+          if (isAdmin) return true;
+          const ref = comment.userId as unknown as { _id?: unknown; id?: string } | string | null;
+          const commentAuthorId = String(typeof ref === 'object' && ref ? (ref._id ?? ref.id ?? '') : (ref ?? ''));
+          return Boolean(user?.userId) && commentAuthorId === user?.userId;
+        })
         .map((comment) => this.decorateCommentAuthor(comment)),
     };
   }

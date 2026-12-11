@@ -402,6 +402,10 @@ export class FlightBookingsController {
     });
 
     if (!updated) throw new BadRequestException('This booking has already changed');
+    const refundAmount = newTotal < previousTotal ? Math.round((previousTotal - newTotal) * 100) / 100 : 0;
+    const refund = refundAmount > 0
+      ? await this.payments.refundBooking('FlightBooking', booking.id, refundAmount)
+      : null;
     await this.notifyChange(updated, oldFlight, newFlight, cabinName);
     return {
       booking: updated,
@@ -412,8 +416,11 @@ export class FlightBookingsController {
         previousTotal,
         newTotal,
         priceDifference: Math.round((newTotal - previousTotal) * 100) / 100,
+        ...(refundAmount > 0 ? { refundAmount, ...refund } : {}),
       },
-      message: 'Flight changed. Any fare difference is shown above.',
+      message: refundAmount > 0
+        ? `Flight changed. A refund of ${refundAmount} has been issued.`
+        : 'Flight changed. Any fare difference is shown above.',
     };
   }
 

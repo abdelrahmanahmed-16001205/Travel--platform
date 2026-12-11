@@ -24,6 +24,7 @@ import SuccessBox from '@/components/SuccessBox';
 import EmptyState from '@/components/EmptyState';
 import FavouriteButton from '@/components/FavouriteButton';
 import BudgetSummary from '@/components/itinerary/BudgetSummary';
+import ReportButton from '@/components/ReportButton';
 
 function itineraryOwnerId(itinerary: Itinerary): string {
   const owner = itinerary.ownerId;
@@ -152,6 +153,7 @@ export default function PublicItineraryDetailPage({ initialItinerary = null }: {
           <p className="mt-1 text-sm text-slate-500">
             By {ownerName(itinerary.ownerId ?? null)} - starts {formatDate(itinerary.startDate)} - {days.length} day
             {days.length === 1 ? '' : 's'}
+            {itinerary.clonedFromAuthor ? ` · Cloned from ${itinerary.clonedFromAuthor}` : ''}
           </p>
           <p className="mt-2 text-sm text-slate-600">
             {(itinerary.countries ?? []).map((code) => countryName(code)).join(', ')}
@@ -182,6 +184,45 @@ export default function PublicItineraryDetailPage({ initialItinerary = null }: {
             >
               Edit
             </Link>
+          )}
+          <ReportButton contentType="itinerary" contentId={id} />
+          {user?.role === 'admin' && (
+            <>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api(`/admin/content/itinerary/${id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ action: 'hide', confirm: true }),
+                    });
+                    router.push('/itineraries/public');
+                  } catch (err: unknown) {
+                    setError(errorMessage(err));
+                  }
+                }}
+                className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-800"
+              >
+                Admin hide
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api(`/admin/content/itinerary/${id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ action: 'delete', confirm: true }),
+                    });
+                    router.push('/itineraries/public');
+                  } catch (err: unknown) {
+                    setError(errorMessage(err));
+                  }
+                }}
+                className="rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white"
+              >
+                Admin delete
+              </button>
+            </>
           )}
         </div>
       </div>

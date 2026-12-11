@@ -44,6 +44,8 @@ export default function BlogPostPage({ initialPost = null }: { initialPost?: Pos
   const [editText, setEditText] = useState('');
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [commentPage, setCommentPage] = useState(1);
+  const [adminMod, setAdminMod] = useState<{ type: 'post' | 'comment'; id: string; action: 'hide' | 'delete' } | null>(null);
   const [liked, setLiked] = useState(false);
   useEffect(() => {
     if (initialPost) {
@@ -71,6 +73,7 @@ export default function BlogPostPage({ initialPost = null }: { initialPost?: Pos
   const author = typeof post.authorId === 'object' ? post.authorId : undefined;
   const authorId = author?._id || (typeof post.authorId === 'string' ? post.authorId : '');
   const isAuthor = Boolean(user) && String(user?._id || user?.id) === String(authorId);
+  const isAdmin = user?.role === 'admin';
   const own = (c: Comment) =>
     Boolean(user && String(typeof c.userId === 'object' ? c.userId._id : c.userId) === String(user._id || user.id));
   const publish = async () => {
@@ -194,6 +197,16 @@ export default function BlogPostPage({ initialPost = null }: { initialPost?: Pos
           </>
         )}
         <span className="ml-3"><ReportButton contentType="comment" contentId={item._id} /></span>
+        {isAdmin && (
+          <span className="ml-3 inline-flex gap-2">
+            <button type="button" onClick={() => setAdminMod({ type: 'comment', id: item._id, action: 'hide' })} className="text-xs font-semibold text-amber-700 hover:underline">
+              Admin hide
+            </button>
+            <button type="button" onClick={() => setAdminMod({ type: 'comment', id: item._id, action: 'delete' })} className="text-xs font-semibold text-red-700 hover:underline">
+              Admin delete
+            </button>
+          </span>
+        )}
         <div className="mt-2 flex items-center gap-4">
           <button type="button" onClick={() => void toggleCommentLike(item)} className={`text-xs font-semibold ${commentLiked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-600'}`}>
             {commentLiked ? '♥ Liked' : '♡ Like'} · {item.likes?.length ?? 0}
@@ -233,13 +246,31 @@ export default function BlogPostPage({ initialPost = null }: { initialPost?: Pos
               · {new Date(post.createdAt).toLocaleDateString()}
             </p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             {isAuthor && (
               <Link href={`/blog/${id}/edit`} className="text-sm font-semibold text-blue-600">
                 Edit
               </Link>
             )}
             <ReportButton contentType="post" contentId={id} />
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAdminMod({ type: 'post', id, action: 'hide' })}
+                  className="text-sm font-semibold text-amber-700 hover:underline"
+                >
+                  Admin hide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminMod({ type: 'post', id, action: 'delete' })}
+                  className="text-sm font-semibold text-red-600 hover:underline"
+                >
+                  Admin delete
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -329,20 +360,79 @@ export default function BlogPostPage({ initialPost = null }: { initialPost?: Pos
             to leave a comment or reply.
           </p>
         )}
-        <div className="mt-5 space-y-4">
-          {(post.comments || []).filter((item) => !parentIdOf(item)).map((root) => (
-            <div key={root._id} className="space-y-4">
-              {renderComment(root)}
-              {(post.comments || []).filter((item) => parentIdOf(item) === root._id).map((reply) => renderComment(reply, true))}
-            </div>
-          ))}
-        </div>
+        {(() => {
+          const roots = (post.comments || []).filter((item) => !parentIdOf(item));
+          const pageSize = 10;
+          const totalPages = Math.max(1, Math.ceil(roots.length / pageSize));
+          const current = Math.min(commentPage, totalPages);
+          const visible = roots.slice((current - 1) * pageSize, current * pageSize);
+          return (
+            <>
+              <div className="mt-5 space-y-4">
+                {visible.map((root) => (
+                  <div key={root._id} className="space-y-4">
+                    {renderComment(root)}
+                    {(post.comments || []).filter((item) => parentIdOf(item) === root._id).map((reply) => renderComment(reply, true))}
+                  </div>
+                ))}
+              </div>
+              {roots.length > pageSize && (
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    disabled={current <= 1}
+                    onClick={() => setCommentPage((p) => Math.max(1, p - 1))}
+                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span className="text-xs text-slate-500">Page {current} of {totalPages}</span>
+                  <button
+                    type="button"
+                    disabled={current >= totalPages}
+                    onClick={() => setCommentPage((p) => p + 1)}
+                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </section> : null}
       <ConfirmDialog
         open={Boolean(confirm)}
         title="Delete this comment?"
         onCancel={() => setConfirm('')}
         onConfirm={() => void deleteComment()}
+      />
+      <ConfirmDialog
+        open={Boolean(adminMod)}
+        title={`${adminMod?.action === 'hide' ? 'Hide' : 'Delete'} this ${adminMod?.type ?? 'content'}?`}
+        message="This moderation action will be logged in the admin audit log."
+        onCancel={() => setAdminMod(null)}
+        onConfirm={async () => {
+          if (!adminMod) return;
+          try {
+            await api(`/admin/content/${adminMod.type}/${adminMod.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ action: adminMod.action, confirm: true }),
+            });
+            if (adminMod.type === 'post') router.push('/blog');
+            else {
+              setPost((curr) =>
+                curr
+                  ? { ...curr, comments: (curr.comments || []).filter((c) => c._id !== adminMod.id) }
+                  : curr,
+              );
+            }
+          } catch (e) {
+            setError(errorMessage(e));
+          } finally {
+            setAdminMod(null);
+          }
+        }}
       />
     </article>
   );

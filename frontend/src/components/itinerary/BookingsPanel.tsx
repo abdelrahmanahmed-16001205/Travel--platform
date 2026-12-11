@@ -143,7 +143,10 @@ export default function BookingsPanel({
 
   const stays = cityStays(startDate, days);
   const firstDayAirport = airportForCity(days[0]?.city, flights?.destinationAirports);
+  const [flightOrigin, setFlightOrigin] = useState(() => (firstDayAirport === 'CAI' ? 'LHR' : 'CAI'));
+  const [flightTripType, setFlightTripType] = useState<'one-way' | 'round-trip'>('round-trip');
   const firstDate = startDate ? startDate.slice(0, 10) : '';
+  const lastDate = firstDate && days.length > 0 ? addIsoDays(firstDate, days.length - 1) : '';
 
   const linked = [...(hotels?.linked ?? []), ...(flights?.linked ?? [])];
   const attachedIds = new Set(linked.map((link) => String(link.bookingId)));
@@ -295,12 +298,41 @@ export default function BookingsPanel({
           </div>
           <div className="flex flex-wrap gap-2">
             {firstDayAirport && firstDate && (
-              <Link
-                href={`/flights?${new URLSearchParams({ to: firstDayAirport, date: firstDate }).toString()}`}
-                className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
-              >
-                ✈ Flights to {cityName(days[0]?.city ?? firstDayAirport)} ({firstDayAirport}) on {firstDate}
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={flightOrigin}
+                  onChange={(e) => setFlightOrigin(e.target.value)}
+                  aria-label="Origin airport"
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+                >
+                  {DESTINATIONS.filter((d) => d.code !== firstDayAirport).map((d) => (
+                    <option key={d.code} value={d.code}>
+                      From {d.city} ({d.code})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={flightTripType}
+                  onChange={(e) => setFlightTripType(e.target.value as 'one-way' | 'round-trip')}
+                  aria-label="Flight trip type"
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+                >
+                  <option value="round-trip">Round-trip</option>
+                  <option value="one-way">One-way</option>
+                </select>
+                <Link
+                  href={`/flights?${new URLSearchParams({
+                    from: flightOrigin,
+                    to: firstDayAirport,
+                    date: firstDate,
+                    tripType: flightTripType,
+                    ...(flightTripType === 'round-trip' && lastDate ? { returnDate: lastDate } : {}),
+                  }).toString()}`}
+                  className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+                >
+                  ✈ Flights {flightOrigin} → {firstDayAirport} ({firstDate}{flightTripType === 'round-trip' && lastDate ? ` ↔ ${lastDate}` : ''})
+                </Link>
+              </div>
             )}
             {stays.map((stay) => (
               <Link

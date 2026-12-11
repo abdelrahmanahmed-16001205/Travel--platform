@@ -214,7 +214,7 @@ function BookingDetailContent() {
         passengers: String(booking?.seats ?? 1),
         sort: 'departure',
         page: '1',
-        limit: '20',
+        limit: '10',
       });
       const res = await api<{ items?: Flight[] }>(`/flights/search?${params}`);
       setChangeFlights((res.items ?? []).filter((item) => item._id !== flight._id));

@@ -102,6 +102,10 @@ function FlightsContent() {
         setError('Please choose two different airports and valid travel dates.');
         return;
       }
+      if (minPrice !== '' && maxPrice !== '' && Number(minPrice) > Number(maxPrice)) {
+        setError('Minimum price cannot be greater than maximum price.');
+        return;
+      }
 
       setLoading(true);
       const params = new URLSearchParams({
