@@ -1,5 +1,7 @@
 /** Shared itinerary types and small formatting helpers. */
 
+import { PLATFORM_CURRENCY } from './constants';
+
 export const BUDGET_CATEGORIES = ['Food', 'Accommodation', 'In-city transport', 'Activities'] as const;
 export type BudgetCategory = (typeof BUDGET_CATEGORIES)[number];
 
@@ -11,6 +13,7 @@ export type ItineraryActivity = {
   description?: string;
   time?: string;
   cost?: number;
+  currency?: string;
   images: string[];
 };
 
@@ -86,6 +89,7 @@ export type ConvertedBudgetEntry = {
 
 export type ConvertedBudget = {
   currency: string;
+  rateDate?: string | null;
   total: number;
   categories: Record<string, number>;
   byDay: Record<string, number>;
@@ -194,7 +198,7 @@ export function toDateInput(value?: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatMoney(amount: number, currency: string): string {
+export function formatMoney(amount: number, currency: string = PLATFORM_CURRENCY): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `${currency} ${safe.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

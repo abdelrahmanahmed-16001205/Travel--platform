@@ -14,16 +14,16 @@ const DEFAULT_TIERS = [
 ];
 
 const PHOTOS = {
-  luxuryPool: '/hotel-photos/palace-pool.svg',
-  modernLobby: '/hotel-photos/modern-suite.svg',
-  citySkyline: '/hotel-photos/skyline-tower.svg',
-  resort: '/hotel-photos/beach-resort.svg',
-  boutique: '/hotel-photos/boutique-courtyard.svg',
-  suite: '/hotel-photos/modern-suite.svg',
-  beach: '/hotel-photos/beach-resort.svg',
-  classic: '/hotel-photos/heritage-grand.svg',
-  nile: '/hotel-photos/nile-terrace.svg',
-  harbour: '/hotel-photos/harbour-quay.svg',
+  luxuryPool: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1400&q=80',
+  modernLobby: 'https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1400&q=80',
+  citySkyline: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?fm=jpg&q=80&w=1400',
+  resort: 'https://images.unsplash.com/photo-1740324351912-b9189685ab1a?fm=jpg&q=60&w=1400',
+  boutique: 'https://images.unsplash.com/photo-1740324351912-b9189685ab1a?fm=jpg&q=60&w=1400',
+  suite: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=1400&q=80',
+  beach: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1400&q=80',
+  classic: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?fm=jpg&q=80&w=1400',
+  nile: 'https://images.unsplash.com/photo-1740324351912-b9189685ab1a?fm=jpg&q=60&w=1400',
+  harbour: 'https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?w=1400&q=80',
 };
 
 const PHOTO_CYCLE = [
@@ -33,6 +33,21 @@ const PHOTO_CYCLE = [
   [PHOTOS.beach, PHOTOS.luxuryPool, PHOTOS.boutique],
   [PHOTOS.classic, PHOTOS.boutique, PHOTOS.modernLobby],
 ];
+
+const EVALUATION_HOTEL_UPDATES = new Map([
+  ['Evaluation Grand Nile', {
+    photos: [PHOTOS.nile, PHOTOS.luxuryPool, PHOTOS.boutique],
+    roomPrices: new Map([['101', 9000], ['102', 13500], ['103', 10800], ['104', 9000], ['105', 9900], ['106', 18000], ['107', 18000], ['108', 8100]]),
+  }],
+  ['Evaluation Cairo Unrated', {
+    photos: [PHOTOS.modernLobby],
+    roomPrices: new Map([['201', 4500], ['202', 4500]]),
+  }],
+  ['Evaluation Luxor Palace', {
+    photos: [PHOTOS.harbour, PHOTOS.classic],
+    roomPrices: new Map([['301', 6500], ['302', 7900]]),
+  }],
+]);
 
 function makeRooms(basePrice: number) {
   return [
@@ -91,7 +106,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 142,
-    basePrice: 165,
+    basePrice: 9200,
   },
   {
     name: 'Zamalek Boutique Residence',
@@ -104,7 +119,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.6,
     ratingCount: 89,
-    basePrice: 95,
+    basePrice: 5800,
   },
   {
     name: 'Red Sea Coral Sanctuary',
@@ -117,7 +132,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.9,
     ratingCount: 210,
-    basePrice: 185,
+    basePrice: 11200,
   },
   {
     name: 'Burj Horizon Grand Hotel',
@@ -130,7 +145,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.9,
     ratingCount: 318,
-    basePrice: 280,
+    basePrice: 22600,
   },
   {
     name: 'Marina Pearl Suites Dubai',
@@ -143,7 +158,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.5,
     ratingCount: 127,
-    basePrice: 155,
+    basePrice: 13800,
   },
   {
     name: 'Pearl Crescent Doha',
@@ -156,7 +171,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 94,
-    basePrice: 220,
+    basePrice: 15700,
   },
   {
     name: 'Diriyah Oasis Hotel',
@@ -169,7 +184,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.7,
     ratingCount: 76,
-    basePrice: 195,
+    basePrice: 14600,
   },
   {
     name: 'Bosphorus Velvet Palace',
@@ -182,7 +197,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 164,
-    basePrice: 175,
+    basePrice: 11100,
   },
   {
     name: 'Galata Rooftop House',
@@ -195,7 +210,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.6,
     ratingCount: 112,
-    basePrice: 105,
+    basePrice: 7700,
   },
   {
     name: 'Mayfair Heritage Club',
@@ -208,7 +223,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 205,
-    basePrice: 290,
+    basePrice: 27600,
   },
   {
     name: 'Soho Brickhouse Hotel',
@@ -221,7 +236,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.5,
     ratingCount: 141,
-    basePrice: 175,
+    basePrice: 15800,
   },
   {
     name: 'Maison Lumière Champs-Élysées',
@@ -234,7 +249,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.9,
     ratingCount: 260,
-    basePrice: 310,
+    basePrice: 30500,
   },
   {
     name: 'Le Marais Atelier Stay',
@@ -247,7 +262,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.6,
     ratingCount: 118,
-    basePrice: 185,
+    basePrice: 16500,
   },
   {
     name: 'Main Tower Skyline Hotel',
@@ -260,7 +275,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.7,
     ratingCount: 92,
-    basePrice: 170,
+    basePrice: 17800,
   },
   {
     name: 'Villa Borghese Grand',
@@ -273,7 +288,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 179,
-    basePrice: 245,
+    basePrice: 19400,
   },
   {
     name: 'Eixample Terrace Barcelona',
@@ -286,7 +301,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 156,
-    basePrice: 215,
+    basePrice: 18100,
   },
   {
     name: 'Midtown Hudson Observatory',
@@ -299,7 +314,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.7,
     ratingCount: 289,
-    basePrice: 295,
+    basePrice: 28600,
   },
   {
     name: 'SoHo Loft House NYC',
@@ -312,7 +327,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.5,
     ratingCount: 134,
-    basePrice: 210,
+    basePrice: 19500,
   },
   {
     name: 'Harbourfront CN Suites',
@@ -325,7 +340,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.7,
     ratingCount: 115,
-    basePrice: 205,
+    basePrice: 17900,
   },
   {
     name: 'Ginza Lantern Sanctuary',
@@ -338,7 +353,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.9,
     ratingCount: 243,
-    basePrice: 265,
+    basePrice: 17600,
   },
   {
     name: 'Shibuya Pulse Boutique',
@@ -351,7 +366,7 @@ const SEED_HOTELS = [
     stars: 4,
     averageRating: 4.6,
     ratingCount: 162,
-    basePrice: 155,
+    basePrice: 11500,
   },
   {
     name: 'Marina Bay Emerald Tower',
@@ -364,7 +379,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.9,
     ratingCount: 224,
-    basePrice: 275,
+    basePrice: 21500,
   },
   {
     name: 'Harbour Opera Quay Hotel',
@@ -377,7 +392,7 @@ const SEED_HOTELS = [
     stars: 5,
     averageRating: 4.8,
     ratingCount: 188,
-    basePrice: 240,
+    basePrice: 22100,
   },
 ];
 
@@ -389,9 +404,9 @@ export class HotelSeedService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      const existingHotels = await this.hotels.find().select('name photos').lean();
+      const existingHotels = await this.hotels.find().select('name photos rooms').lean();
       const existingNames = new Set(existingHotels.map((h) => h.name));
-      const seededPhotoMap = new Map(SEED_HOTELS.map((h) => [h.name, h.photos]));
+      const seededHotelMap = new Map(SEED_HOTELS.map((h) => [h.name, h]));
 
       const missing = SEED_HOTELS.filter((h) => !existingNames.has(h.name)).map((h) => ({
         name: h.name,
@@ -418,28 +433,50 @@ export class HotelSeedService implements OnModuleInit {
         this.logger.log(`Seeded ${missing.length} signature hotel(s) across world destinations`);
       }
 
-      // Ensure every existing hotel in DB has reliable working photos
+      // Refresh seeded galleries and their EGP rate estimates without changing room availability.
       let fallbackIdx = 0;
-      const updates: Array<{ updateOne: { filter: { _id: unknown }; update: { $set: { photos: string[] } } } }> = [];
+      const updates: Array<{ updateOne: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } } }> = [];
       for (const h of existingHotels) {
         const list = h.photos ?? [];
+        const seeded = seededHotelMap.get(h.name);
+        const evaluation = EVALUATION_HOTEL_UPDATES.get(h.name);
+        const desiredPhotos = seeded?.photos ?? evaluation?.photos;
         const needsRepair =
           list.length === 0 ||
-          list.some((url) => /example\.com|images\.unsplash\.com/i.test(url));
-        if (needsRepair) {
-          const replacement = seededPhotoMap.get(h.name) ?? PHOTO_CYCLE[fallbackIdx % PHOTO_CYCLE.length];
+          list.some((url) => /example\.com|hotel-photos\//i.test(url)) ||
+          (!!desiredPhotos && JSON.stringify(list) !== JSON.stringify(desiredPhotos));
+        const update: Record<string, unknown> = {};
+        if (desiredPhotos && needsRepair) {
+          update.photos = desiredPhotos;
+        } else if (!seeded && needsRepair) {
+          update.photos = PHOTO_CYCLE[fallbackIdx % PHOTO_CYCLE.length];
           fallbackIdx += 1;
+        }
+        if (seeded || evaluation) {
+          const currentRooms = (h.rooms ?? []) as unknown as Array<{ roomName?: string; pricePerNight?: number; [key: string]: unknown }>;
+          const referencePrices = seeded
+            ? new Map(makeRooms(seeded.basePrice).map((room) => [room.roomName, room.pricePerNight]))
+            : evaluation?.roomPrices ?? new Map<string, number>();
+          const updatedRooms = currentRooms.map((room) => {
+            const referencePrice = referencePrices.get(room.roomName ?? '');
+            return referencePrice === undefined ? room : { ...room, pricePerNight: referencePrice };
+          });
+          if (updatedRooms.some((room, index) => room.pricePerNight !== currentRooms[index]?.pricePerNight)) {
+            update.rooms = updatedRooms;
+          }
+        }
+        if (Object.keys(update).length > 0) {
           updates.push({
             updateOne: {
               filter: { _id: h._id },
-              update: { $set: { photos: replacement } },
+              update: { $set: update },
             },
           });
         }
       }
       if (updates.length > 0) {
         await this.hotels.bulkWrite(updates, { ordered: false });
-        this.logger.log(`Updated reliable hotel gallery photos for ${updates.length} hotel(s)`);
+        this.logger.log(`Updated seeded hotel galleries and indicative rates for ${updates.length} hotel(s)`);
       }
     } catch (err) {
       this.logger.warn(`Could not seed hotels: ${err instanceof Error ? err.message : String(err)}`);

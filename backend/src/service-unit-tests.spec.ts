@@ -241,7 +241,7 @@ describe('Service unit tests', () => {
 
     test.each([
       ['no payment', null, { paymentStatus: 'Not paid', refundStatus: 'Not applicable' }],
-      ['with payment', { status: 'Succeeded', refundStatus: 'Refunded', stripeRefundId: 're_1' }, { paymentStatus: 'Succeeded', refundStatus: 'Refunded', refundId: 're_1' }],
+      ['with payment', { stripePaymentId: 'pi_1', status: 'Succeeded', refundStatus: 'Refunded', stripeRefundId: 're_1' }, { paymentStatus: 'Succeeded', paymentId: 'pi_1', refundStatus: 'Refunded', refundId: 're_1' }],
     ])('bookingPaymentStatus %s', async (_label, payment, expected) => {
       const model = {
         findOne: jest.fn().mockReturnValue({
@@ -336,7 +336,7 @@ describe('Service unit tests', () => {
 
     test.each([
       ['EG', true],
-      ['eg', false],
+      ['eg', true],
       ['XX', false],
     ])('hasAirportCountryCode %s', (code, expected) => {
       expect(makeService().hasAirportCountryCode(code as string)).toBe(expected);
@@ -344,7 +344,7 @@ describe('Service unit tests', () => {
 
     test.each([
       ['CAI', true],
-      ['cai', false],
+      ['cai', true],
       ['XX', false],
     ])('hasAirportCityId %s', (city, expected) => {
       expect(makeService().hasAirportCityId(city as string)).toBe(expected);

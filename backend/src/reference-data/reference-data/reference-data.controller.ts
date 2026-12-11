@@ -1,5 +1,5 @@
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
-import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ReferenceDataService } from './reference-data.service';
 
 @ApiTags('Reference data')
@@ -8,13 +8,30 @@ export class ReferenceDataController {
   constructor(private readonly referenceData: ReferenceDataService) {}
 
   @Get('airports')
-  @ApiOperation({ summary: 'List airports from the uploaded dataset' })
+  @ApiOperation({ summary: 'List airports from the official airport dataset' })
   @ApiQuery({ name: 'search', required: false, example: 'Cairo' })
   airports(@Query('search') search?: string) { return this.referenceData.listAirports(search); }
-  @Get('countries') countries() { return this.referenceData.listAirportCountryCodes(); }
-  @Get('cities') cities() { return this.referenceData.listAirportCityIds(); }
-  @Get('currencies') currencies() { return this.referenceData.listValues('currency'); }
-  @Get('attractions') attractions() { return this.referenceData.listValues('attraction'); }
+
+  @Get('countries')
+  @ApiOperation({ summary: 'Country codes from the official Countries.csv dataset' })
+  countries() { return this.referenceData.listCountries(); }
+
+  @Get('cities')
+  @ApiOperation({ summary: 'City ids from the official Cities.csv dataset' })
+  cities() { return this.referenceData.listCities(); }
+
+  @Get('currencies')
+  @ApiOperation({ summary: 'Supported currencies (currency codes listed in Countries.csv)' })
+  currencies() { return this.referenceData.listValues('currency'); }
+
+  @Get('attractions')
+  @ApiOperation({ summary: 'Attractions from the official Attractions.csv dataset' })
+  attractions() { return this.referenceData.listValues('attraction'); }
+
+  @Get('values/:category')
+  @ApiOperation({ summary: 'Full reference records for country, city, currency or attraction' })
+  @ApiParam({ name: 'category', enum: ['country', 'city', 'currency', 'attraction'] })
+  values(@Param('category') category: string) { return this.referenceData.listValues(category); }
 }
 
 /** Top-level alias so the airport list is also discoverable as /api/airports. */
@@ -26,7 +43,7 @@ export class AirportsController {
   @Get()
   @ApiOperation({
     summary: 'List airports (alias of GET /api/reference-data/airports)',
-    description: 'The complete IATA airport dataset loaded from seed-data/airports.csv at startup. Use `search` to filter by code, name, city or country.',
+    description: 'The IATA airport dataset loaded from seed-data/airports.csv at startup. Use `search` to filter by code, name, city or country.',
   })
   @ApiQuery({ name: 'search', required: false, example: 'Cairo' })
   list(@Query('search') search?: string) {

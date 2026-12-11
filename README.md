@@ -151,6 +151,22 @@ npm run start:dev
 
 Start the server from the `backend/` directory so `seed-data/airports.csv` is found.
 
+### Four-laptop evaluation setup
+
+Each laptop runs both applications locally. Configure `backend/.env` on all four
+to use the same Atlas `MONGODB_URI`, `JWT_SECRET`, and `JWT_REFRESH_SECRET`.
+Configure `frontend/.env.local` with
+`NEXT_PUBLIC_API_URL=http://localhost:3001/api`, then build/restart the frontend.
+Use a separate seeded account on each device. The detailed topology, seed/reset
+commands, evidence, and known limits are in
+[`docs/EVALUATION_RUNBOOK.md`](docs/EVALUATION_RUNBOOK.md).
+
+Seed the evaluation records from `backend/` with
+`npm run seed:evaluation -- --date YYYY-MM-DD`. This is an upsert. To clear and
+rebuild the evaluation dataset, explicitly run
+`npm run seed:evaluation:reset -- --date YYYY-MM-DD`; do not use reset against
+data that must be retained.
+
 ### Frontend
 
 ```bash

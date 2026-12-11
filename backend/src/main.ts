@@ -4,7 +4,8 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder, OpenAPIObject, SchemaObject } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { join } from 'path';
-import 'dotenv/config';
+import { config as loadDotenv } from 'dotenv';
+loadDotenv();
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 
@@ -285,6 +286,7 @@ const PUBLIC_OPERATIONS = new Set<string>([
   'PostsController_images',
   'PostsController_tags',
   'ReviewsController_listForHotel',
+  'UploadsController_serveImage',
 
   // Provider callback (authenticated by the Stripe signature, not by a JWT)
   'PaymentsController_stripeWebhook',

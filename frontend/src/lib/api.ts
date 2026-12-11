@@ -24,6 +24,9 @@ export function assetUrl(path?: string | null): string {
   if (!path) return '';
   if (/^(https?:)?\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) return path;
   if (path.startsWith('/uploads/')) return `${API_BASE.replace(/\/api\/?$/, '')}${path}`;
+  // Images uploaded since evaluation readiness are stored in the shared
+  // database and served by each backend at /api/uploads/image/<id>.
+  if (path.startsWith('/api/uploads/')) return `${API_BASE.replace(/\/api\/?$/, '')}${path}`;
   return path;
 }
 
@@ -77,4 +80,15 @@ export async function api<T = unknown>(path: string, options: RequestInit = {}):
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(toMessage(data));
   return data as T;
+}
+
+export function loginRedirectUrl(next?: string): string {
+  if (typeof window === 'undefined' && !next) return '/login';
+  const target = next ?? `${window.location.pathname}${window.location.search}`;
+  return target && !target.startsWith('/login') ? `/login?next=${encodeURIComponent(target)}` : '/login';
+}
+
+export function safeNextUrl(raw?: string | null): string {
+  if (!raw) return '/';
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
 }

@@ -1,4 +1,5 @@
 import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
+import { platformCurrencyCode } from '../common/currency';
 
 export type ETicketDocument = {
   ticketNumber: string;
@@ -17,6 +18,15 @@ export type ETicketDocument = {
     departureAt: string;
     arrivalAt: string;
   } | null;
+  returnFlight?: {
+    flightNumber: string;
+    departureAirport: string;
+    arrivalAirport: string;
+    departureAt: string;
+    arrivalAt: string;
+  } | null;
+  returnCabin?: string;
+  returnSeats?: string[];
 };
 
 const PAGE_WIDTH = 595.28;
@@ -92,17 +102,30 @@ export async function buildETicketPdf(ticket: ETicketDocument): Promise<Uint8Arr
   row('Cabin', ticket.cabin);
   row('Seats', ticket.seats.length ? ticket.seats.join(', ') : 'Assigned at check-in');
   row('Issued', stamp(ticket.issuedAt));
-  if (typeof ticket.total === 'number') row('Total paid', `$${ticket.total.toFixed(2)} USD`);
+  if (typeof ticket.total === 'number') row('Total paid', `${ticket.total.toFixed(2)} ${platformCurrencyCode()}`);
   y -= 6;
 
   if (ticket.flight) {
-    text('FLIGHT', 8, MARGIN, true, muted);
+    text('OUTBOUND FLIGHT', 8, MARGIN, true, muted);
     y -= 16;
     text(ticket.flight.flightNumber, 16, MARGIN, true);
     text(`${ticket.flight.departureAirport} -> ${ticket.flight.arrivalAirport}`, 16, MARGIN + 110, true);
     y -= 22;
     row('Departs', stamp(ticket.flight.departureAt));
     row('Arrives', stamp(ticket.flight.arrivalAt));
+    y -= 6;
+  }
+
+  if (ticket.returnFlight) {
+    text('RETURN FLIGHT', 8, MARGIN, true, muted);
+    y -= 16;
+    text(ticket.returnFlight.flightNumber, 16, MARGIN, true);
+    text(`${ticket.returnFlight.departureAirport} -> ${ticket.returnFlight.arrivalAirport}`, 16, MARGIN + 110, true);
+    y -= 22;
+    row('Departs', stamp(ticket.returnFlight.departureAt));
+    row('Arrives', stamp(ticket.returnFlight.arrivalAt));
+    if (ticket.returnCabin) row('Cabin', ticket.returnCabin);
+    row('Return seats', ticket.returnSeats?.length ? ticket.returnSeats.join(', ') : 'Assigned at check-in');
     y -= 6;
   }
 

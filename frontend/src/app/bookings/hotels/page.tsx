@@ -23,6 +23,8 @@ type HotelBooking = {
   hotelId?: HotelRef;
   rooms?: { roomName?: string; adults?: number; children?: number }[];
   paymentStatus?: string;
+  paymentId?: string;
+  holdExpiresAt?: string;
 };
 
 type MineResponse = {
@@ -43,6 +45,8 @@ function hotelNameOf(booking: HotelBooking): string {
 
 function BookingCard({ booking, onCancel, onQuote, quote }: { booking: HotelBooking; onCancel: (booking: HotelBooking) => void; onQuote: (booking: HotelBooking) => void; quote?: string }) {
   const hotelId = hotelIdOf(booking);
+  const pending = booking.status === 'Pending Payment';
+  const holdActive = pending && !!booking.holdExpiresAt && new Date(booking.holdExpiresAt) > new Date();
   return (
     <li className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -65,7 +69,7 @@ function BookingCard({ booking, onCancel, onQuote, quote }: { booking: HotelBook
         </div>
         <div className="text-right">
           {booking.total !== undefined && (
-            <p className="text-sm font-semibold text-slate-900">{formatMoney(booking.total, 'USD')}</p>
+            <p className="text-sm font-semibold text-slate-900">{formatMoney(booking.total)}</p>
           )}
           {hotelId && (
             <Link
@@ -78,6 +82,15 @@ function BookingCard({ booking, onCancel, onQuote, quote }: { booking: HotelBook
         </div>
       </div>
       {quote && <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">Refund quote: {quote}</p>}
+      {pending && holdActive && (
+        <Link
+          href={`/payment/hotel/${booking._id}${booking.paymentId ? `?retryPaymentId=${encodeURIComponent(booking.paymentId)}` : ''}`}
+          className="mt-3 inline-block rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+        >
+          {booking.paymentStatus === 'Failed' ? 'Retry payment' : booking.paymentStatus === 'Pending' ? 'Resume payment' : 'Pay now'}
+        </Link>
+      )}
+      {pending && !holdActive && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">This room hold has expired. Start a new booking to reserve rooms again.</p>}
       {['Confirmed', 'Pending Payment'].includes(booking.status ?? '') && <div className="mt-3 flex flex-wrap gap-2"><button onClick={() => onQuote(booking)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Check refund quote</button><button onClick={() => onCancel(booking)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Cancel booking</button></div>}
       {booking.status === 'Completed' && hotelId && (
         <div className="mt-4 border-t border-slate-100 pt-4">
@@ -111,7 +124,7 @@ function BookingsContent() {
     void Promise.resolve().then(load);
   }, []);
 
-  const getQuote = async (booking: HotelBooking) => { try { const q = await api<{ refundAmount?: number; refundPercent?: number; message?: string }>(`/hotel-bookings/${booking._id}/refund-quote`); setQuotes((old) => ({ ...old, [booking._id]: q.refundAmount !== undefined ? `${formatMoney(q.refundAmount, 'USD')} (${q.refundPercent ?? 0}%)` : q.message ?? 'Quote received' })); } catch (e: unknown) { setError(errorMessage(e)); } };
+  const getQuote = async (booking: HotelBooking) => { try { const q = await api<{ refundAmount?: number; refundPercent?: number; message?: string }>(`/hotel-bookings/${booking._id}/refund-quote`); setQuotes((old) => ({ ...old, [booking._id]: q.refundAmount !== undefined ? `${formatMoney(q.refundAmount)} (${q.refundPercent ?? 0}%)` : q.message ?? 'Quote received' })); } catch (e: unknown) { setError(errorMessage(e)); } };
   const cancelBooking = async () => { if (!confirmBooking) return; try { await api(`/hotel-bookings/${confirmBooking._id}/cancel`, { method: 'POST', body: JSON.stringify({ confirm: true }) }); setSuccess('Your hotel booking has been cancelled.'); setConfirmBooking(null); await load(); } catch (e: unknown) { setError(errorMessage(e)); } };
   if (loading) return <Loading text="Loading hotel bookings..." />;
 

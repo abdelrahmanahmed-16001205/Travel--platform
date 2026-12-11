@@ -188,7 +188,7 @@ export default function QuickCommandSearch({
                         </p>
                       </div>
                       <span className="text-xs font-bold text-blue-700">
-                        {h.cheapestRoomPrice !== undefined ? `${formatMoney(h.cheapestRoomPrice, 'USD')}/nt` : 'View →'}
+                        {h.cheapestRoomPrice !== undefined ? `${formatMoney(h.cheapestRoomPrice)}/nt` : 'View →'}
                       </span>
                     </button>
                   );

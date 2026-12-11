@@ -1,5 +1,8 @@
 /** Common currencies and countries used across the platform */
 
+/** The single platform currency (CFG / PAY-01). */
+export const PLATFORM_CURRENCY = process.env.NEXT_PUBLIC_PLATFORM_CURRENCY?.trim().toUpperCase() || 'EGP';
+
 export const CURRENCIES = [
   { code: 'USD', name: 'US Dollar', symbol: '$' },
   { code: 'EUR', name: 'Euro', symbol: '€' },

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, errorMessage } from '@/lib/api';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Loading from '@/components/Loading';
 import ErrorBox from '@/components/ErrorBox';
@@ -136,7 +137,7 @@ function StatusContent() {
           <div className="flex justify-between text-sm">
             <span className="text-slate-500">Amount</span>
             <span className="font-bold text-slate-900 tabular-nums">
-              {String(payment.currency || 'USD').toUpperCase()} {(Number(payment.amount) / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {String(payment.currency || PLATFORM_CURRENCY).toUpperCase()} {(Number(payment.amount) / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         )}

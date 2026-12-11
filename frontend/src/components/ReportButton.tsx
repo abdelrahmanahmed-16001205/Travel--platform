@@ -1,10 +1,14 @@
 'use client';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { api, errorMessage, loginRedirectUrl } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import ErrorBox from './ErrorBox';
 import SuccessBox from './SuccessBox';
 type Props = { contentType: 'post' | 'comment' | 'review' | 'itinerary'; contentId: string };
 export default function ReportButton({ contentType, contentId }: Props) {
+  const { user } = useAuth();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -29,7 +33,13 @@ export default function ReportButton({ contentType, contentId }: Props) {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!user) {
+            router.push(loginRedirectUrl());
+            return;
+          }
+          setOpen(true);
+        }}
         className="text-sm font-medium text-slate-500 hover:text-red-600"
       >
         Report

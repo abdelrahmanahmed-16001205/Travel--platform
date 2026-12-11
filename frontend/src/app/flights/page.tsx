@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, errorMessage } from '@/lib/api';
 import {
   airlineOf,
+  airportTimeZone,
   cabinRemaining,
   formatDateTime,
   formatDuration,
@@ -13,6 +14,7 @@ import {
   type Flight,
 } from '@/lib/flights';
 import { defaultTravelDate, destinationByCode } from '@/lib/destinations';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 import AirportSelect, { type AirportOption } from '@/components/AirportSelect';
 import FavouriteButton from '@/components/FavouriteButton';
 import Loading from '@/components/Loading';
@@ -34,8 +36,13 @@ type CalendarDay = {
 
 type TimeBand = 'all' | 'early' | 'morning' | 'afternoon' | 'evening';
 
-function timeBandOf(isoDate: string): TimeBand {
-  const hour = new Date(isoDate).getHours();
+function timeBandOf(isoDate: string, timeZone?: string): TimeBand {
+  const hourStr = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    hour12: false,
+    ...(timeZone ? { timeZone } : {}),
+  }).format(new Date(isoDate));
+  const hour = Number(hourStr) % 24;
   if (hour < 9) return 'early';
   if (hour < 13) return 'morning';
   if (hour < 18) return 'afternoon';
@@ -93,6 +100,10 @@ function FlightsContent() {
       setError('');
       if (!d || f === t || (tripType === 'round-trip' && (!returnDate || returnDate < d))) {
         setError('Please choose two different airports and valid travel dates.');
+        return;
+      }
+      if (minPrice !== '' && maxPrice !== '' && Number(minPrice) > Number(maxPrice)) {
+        setError('Minimum price cannot be greater than maximum price.');
         return;
       }
 
@@ -156,8 +167,8 @@ function FlightsContent() {
   const visibleItems = useMemo(() => {
     const items = results?.items ?? [];
     if (timeBand === 'all') return items;
-    return items.filter((f) => timeBandOf(f.departureAt) === timeBand);
-  }, [results, timeBand]);
+    return items.filter((f) => timeBandOf(f.departureAt, airportTimeZone(f.departureAirport, airports)) === timeBand);
+  }, [results, timeBand, airports]);
 
   const swapRoutes = () => {
     const prevFrom = from;
@@ -177,13 +188,13 @@ function FlightsContent() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
-            Any Route · Any Date · Varied Timings
+            Broad Network · Daily Departures · Varied Timings
           </p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
             {fromInfo && toInfo ? `${fromInfo.city} (${from}) → ${toInfo.city} (${to})` : 'Find your next flight'}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Multiple daily departures across every airport pair with interactive whole-plane seat selection.
+            Bookable routes across 15 countries, with multiple daily departures and interactive whole-plane seat selection.
           </p>
         </div>
 
@@ -346,7 +357,7 @@ function FlightsContent() {
                     {weekday} · {labelDate}
                   </p>
                   <p className="mt-0.5 text-sm font-extrabold tabular-nums">
-                    {day.lowestPrice !== null ? `$${day.lowestPrice.toLocaleString()}` : 'Check'}
+                    {day.lowestPrice !== null ? `${PLATFORM_CURRENCY} ${day.lowestPrice.toLocaleString()}` : 'Check'}
                   </p>
                   <p className={`text-[10px] ${active ? 'text-blue-100' : 'text-slate-500'}`}>
                     {day.flightCount} flights
@@ -392,7 +403,7 @@ function FlightsContent() {
               <input
                 type="number"
                 min="0"
-                placeholder="Min $"
+                placeholder={`Min (${PLATFORM_CURRENCY})`}
                 value={minPrice}
                 onChange={(e) => setMinPrice(e.target.value)}
                 className="w-24 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium"
@@ -400,7 +411,7 @@ function FlightsContent() {
               <input
                 type="number"
                 min="0"
-                placeholder="Max $"
+                placeholder={`Max (${PLATFORM_CURRENCY})`}
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(e.target.value)}
                 className="w-24 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium"
@@ -451,6 +462,21 @@ function FlightsContent() {
                 const selectedCabinObj =
                   flight.cabins.find((c) => c.category === cabin) ??
                   [...flight.cabins].sort((a, b) => a.price - b.price)[0];
+                const roundTripReturn = tripType === 'round-trip' ? (flight.returnFlights?.[0] ?? null) : null;
+                const bookHref = (cabinName: string, withReturn?: Flight | null) => {
+                  const params = new URLSearchParams({
+                    cabin: cabinName,
+                    passengers: String(passengers),
+                  });
+                  if (withReturn) {
+                    const legCabin =
+                      withReturn.cabins.find((c) => c.category === cabinName) ?? withReturn.cabins[0];
+                    params.set('returnFlightId', withReturn._id);
+                    params.set('returnCabin', legCabin?.category ?? 'Economy');
+                    params.set('returnDate', returnDate);
+                  }
+                  return `/flights/${flight._id}/book?${params.toString()}`;
+                };
 
                 return (
                   <article
@@ -475,10 +501,12 @@ function FlightsContent() {
                       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                         <div>
                           <p className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                            {formatTime(flight.departureAt)}
+                            {formatTime(flight.departureAt, airportTimeZone(flight.departureAirport, airports))}
                           </p>
                           <p className="text-xs font-semibold text-slate-600">{flight.departureAirport}</p>
-                          <p className="text-[11px] text-slate-400">{formatDateTime(flight.departureAt)}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatDateTime(flight.departureAt, airportTimeZone(flight.departureAirport, airports))}
+                          </p>
                         </div>
 
                         <div className="flex min-w-28 flex-col items-center text-center">
@@ -497,10 +525,12 @@ function FlightsContent() {
 
                         <div className="text-right">
                           <p className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                            {formatTime(flight.arrivalAt)}
+                            {formatTime(flight.arrivalAt, airportTimeZone(flight.arrivalAirport, airports))}
                           </p>
                           <p className="text-xs font-semibold text-slate-600">{flight.arrivalAirport}</p>
-                          <p className="text-[11px] text-slate-400">{formatDateTime(flight.arrivalAt)}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatDateTime(flight.arrivalAt, airportTimeZone(flight.arrivalAirport, airports))}
+                          </p>
                         </div>
                       </div>
 
@@ -516,11 +546,11 @@ function FlightsContent() {
                             {selectedCabinObj?.category ?? 'Fare'}
                           </p>
                           <p className="text-2xl font-extrabold text-blue-700 tabular-nums">
-                            ${selectedCabinObj?.price.toLocaleString() ?? '—'}
+                            {PLATFORM_CURRENCY} {selectedCabinObj?.price.toLocaleString() ?? '—'}
                           </p>
                           {flight.roundTripTotalFrom !== undefined && (
                             <p className="text-[11px] font-semibold text-emerald-700">
-                              Round-trip from ${flight.roundTripTotalFrom.toLocaleString()}
+                              Round-trip from {PLATFORM_CURRENCY} {flight.roundTripTotalFrom.toLocaleString()}
                             </p>
                           )}
                         </div>
@@ -534,10 +564,10 @@ function FlightsContent() {
                             💺 Preview Plane
                           </Link>
                           <Link
-                            href={`/flights/${flight._id}/book?cabin=${encodeURIComponent(selectedCabinObj?.category ?? cabin)}&passengers=${passengers}`}
+                            href={bookHref(selectedCabinObj?.category ?? cabin, roundTripReturn)}
                             className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700"
                           >
-                            Book →
+                            {roundTripReturn ? 'Book round trip →' : 'Book →'}
                           </Link>
                         </div>
                       </div>
@@ -550,10 +580,10 @@ function FlightsContent() {
                         return (
                           <Link
                             key={c._id ?? c.category}
-                            href={`/flights/${flight._id}/book?cabin=${encodeURIComponent(c.category)}&passengers=${passengers}`}
+                            href={bookHref(c.category)}
                             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50"
                           >
-                            <span className="font-bold">{c.category}:</span> ${c.price.toLocaleString()} ·{' '}
+                            <span className="font-bold">{c.category}:</span> {PLATFORM_CURRENCY} {c.price.toLocaleString()} ·{' '}
                             <span className={rem <= 5 ? 'font-semibold text-amber-700' : 'text-slate-500'}>
                               {rem} left
                             </span>
@@ -569,15 +599,21 @@ function FlightsContent() {
                           Matching Return Options on {returnDate}
                         </p>
                         <div className="flex flex-wrap gap-2">
-                          {flight.returnFlights.slice(0, 3).map((ret) => (
-                            <Link
-                              key={ret._id}
-                              href={`/flights/${ret._id}`}
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-blue-300"
-                            >
-                              {ret.flightNumber} · {formatTime(ret.departureAt)} → {formatTime(ret.arrivalAt)}
-                            </Link>
-                          ))}
+                          {flight.returnFlights.slice(0, 3).map((ret) => {
+                            const retCabin =
+                              ret.cabins.find((c) => c.category === (selectedCabinObj?.category ?? cabin)) ??
+                              [...ret.cabins].sort((a, b) => a.price - b.price)[0];
+                            return (
+                              <Link
+                                key={ret._id}
+                                href={bookHref(selectedCabinObj?.category ?? cabin, ret)}
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-blue-300"
+                              >
+                                {ret.flightNumber} · {formatTime(ret.departureAt, airportTimeZone(ret.departureAirport, airports))} → {formatTime(ret.arrivalAt, airportTimeZone(ret.arrivalAirport, airports))}
+                                {retCabin ? ` · ${PLATFORM_CURRENCY} ${retCabin.price.toLocaleString()}` : ''} · Book round trip
+                              </Link>
+                            );
+                          })}
                         </div>
                       </div>
                     )}

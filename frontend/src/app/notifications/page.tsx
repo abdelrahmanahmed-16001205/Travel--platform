@@ -14,12 +14,16 @@ export default function NotificationsPage() {
 }
 function Notifications() {
   const [d, setD] = useState<any>();
+  const [page, setPage] = useState(1);
   const [e, setE] = useState('');
-  const load = () =>
-    void api<any>('/notifications')
+  const load = (targetPage = page) =>
+    void api<any>(`/notifications?page=${targetPage}`)
       .then(setD)
       .catch((x) => setE(errorMessage(x)));
-  useEffect(load, []);
+  useEffect(() => {
+    load(page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
   if (e) return <ErrorBox message={e} />;
   if (!d) return <Loading />;
   return (
@@ -66,6 +70,29 @@ function Notifications() {
         </div>
       ) : (
         <EmptyState text="You are all caught up." />
+      )}
+      {(d.total ?? 0) > (d.pageSize ?? 10) && (
+        <div className="flex items-center justify-between pt-2">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span className="text-xs font-medium text-slate-500">
+            Page {page} of {Math.max(1, Math.ceil((d.total ?? 0) / (d.pageSize ?? 10)))}
+          </span>
+          <button
+            type="button"
+            disabled={page >= Math.ceil((d.total ?? 0) / (d.pageSize ?? 10))}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       )}
     </section>
   );

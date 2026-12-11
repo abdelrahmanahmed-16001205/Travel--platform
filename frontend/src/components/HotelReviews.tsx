@@ -7,6 +7,7 @@ import SuccessBox from './SuccessBox';
 import Loading from './Loading';
 import EmptyState from './EmptyState';
 import ConfirmDialog from './ConfirmDialog';
+import ReportButton from './ReportButton';
 
 type ReviewUser = { _id?: string; name?: string } | string | null;
 
@@ -82,7 +83,8 @@ function formatDay(value?: string): string {
 export default function HotelReviews({ hotelId, bookingId, showList = true, compact, onChanged }: Props) {
   const { user } = useAuth();
   const currentUserId = user?._id ?? user?.id ?? '';
-  const canModerate = user?.role === 'admin' || user?.role === 'hotel_moderator';
+  const isAdmin = user?.role === 'admin';
+  const canModerate = isAdmin || user?.role === 'hotel_moderator';
 
   const [data, setData] = useState<ReviewsResponse>({
     items: [],
@@ -371,24 +373,73 @@ export default function HotelReviews({ hotelId, bookingId, showList = true, comp
                           <p className="mt-0.5 text-xs text-slate-500">{formatDay(review.createdAt)}</p>
                         )}
                       </div>
-                      {mine && editingId !== review._id && (
-                        <div className="flex gap-3 text-xs font-semibold">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(review)}
-                            className="text-blue-600 transition hover:text-blue-800"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeReview(review._id)}
-                            className="text-red-600 transition hover:text-red-800"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                        {mine && editingId !== review._id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEdit(review)}
+                              className="text-blue-600 transition hover:text-blue-800"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeReview(review._id)}
+                              className="text-red-600 transition hover:text-red-800"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                        {!mine && <ReportButton contentType="review" contentId={review._id} />}
+                        {isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirm({
+                                  title: 'Hide this review?',
+                                  message: 'Hidden reviews are removed from public view and hotel ratings.',
+                                  action: async () => {
+                                    await api(`/admin/content/review/${review._id}`, {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({ action: 'hide', confirm: true }),
+                                    });
+                                    setSuccess('Review hidden.');
+                                    await load();
+                                    onChanged?.();
+                                  },
+                                })
+                              }
+                              className="text-amber-700 hover:underline"
+                            >
+                              Admin hide
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirm({
+                                  title: 'Delete this review?',
+                                  message: 'This permanently deletes the review and recalculates ratings.',
+                                  action: async () => {
+                                    await api(`/admin/content/review/${review._id}`, {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({ action: 'delete', confirm: true }),
+                                    });
+                                    setSuccess('Review deleted.');
+                                    await load();
+                                    onChanged?.();
+                                  },
+                                })
+                              }
+                              className="text-red-700 hover:underline"
+                            >
+                              Admin delete
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     {editingId === review._id ? (

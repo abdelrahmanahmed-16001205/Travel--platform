@@ -80,7 +80,7 @@ function BookingCard({
           )}
         </div>
         <div className="text-right">
-          <p className="text-sm font-semibold text-slate-900">{formatMoney(booking.total ?? 0, 'USD')}</p>
+          <p className="text-sm font-semibold text-slate-900">{formatMoney(booking.total ?? 0)}</p>
           <Link
             href={`/bookings/flights/${booking._id}`}
             className="mt-2 inline-block text-xs font-semibold text-blue-600 transition hover:text-blue-800"
@@ -95,10 +95,10 @@ function BookingCard({
       <div className="mt-3 flex flex-wrap gap-2">
         {pending && holdActive && (
           <Link
-            href={`/payment/flight/${booking._id}`}
+            href={`/payment/flight/${booking._id}${booking.paymentId ? `?retryPaymentId=${encodeURIComponent(booking.paymentId)}` : ''}`}
             className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
           >
-            Complete payment
+            {booking.paymentStatus === 'Failed' ? 'Retry payment' : booking.paymentStatus === 'Pending' ? 'Resume payment' : 'Pay now'}
           </Link>
         )}
         {confirmed && (
@@ -168,7 +168,7 @@ function FlightBookingsContent() {
       const quote = await api<Quote>(`/flight-bookings/${booking._id}/refund-quote`);
       setQuotes((current) => ({
         ...current,
-        [booking._id]: `${formatMoney(quote.refundAmount ?? 0, 'USD')} (${quote.refundPercent ?? 0}%)`,
+        [booking._id]: `${formatMoney(quote.refundAmount ?? 0)} (${quote.refundPercent ?? 0}%)`,
       }));
     } catch (e: unknown) {
       setError(errorMessage(e));

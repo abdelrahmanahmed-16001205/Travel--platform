@@ -12,8 +12,8 @@ import { ApiExceptionFilter } from './../src/common/filters/api-exception.filter
  */
 describe('Public flight discovery (e2e)', () => {
   let app: INestApplication<App>;
-  // A route and date no other suite uses, so on-demand generation cannot collide.
-  const route = { from: 'CAI', to: 'SYD', date: '2030-02-10' };
+  // A route and date no other suite uses, inside the configured demo network.
+  const route = { from: 'CAI', to: 'DXB', date: '2030-02-10' };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -36,7 +36,7 @@ describe('Public flight discovery (e2e)', () => {
     expect(cairo?.longitude).toBeCloseTo(31.4056, 3);
   });
 
-  it('generates bookable flights for any route and date, then previews fares and seats', async () => {
+  it('generates bookable flights for a served network route and date, then previews fares and seats', async () => {
     const search = await request(app.getHttpServer())
       .get('/api/flights/search')
       .query({ departureAirport: route.from, arrivalAirport: route.to, date: route.date, passengers: 1 })

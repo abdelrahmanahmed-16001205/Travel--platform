@@ -27,6 +27,8 @@ export class Flight {
   @Prop({ type: [Object], default: [] }) cancellationTiers: { daysBefore: number; refundPercent: number }[];
   /** Demand season applied when the fare was generated, e.g. "New Year peak". */
   @Prop({ trim: true }) season?: string;
+  /** Bumped inside the seat-assignment transaction so two concurrent picks conflict. */
+  @Prop({ default: 0, min: 0 }) seatMapVersion: number;
 }
 
 export const FlightSchema = SchemaFactory.createForClass(Flight);

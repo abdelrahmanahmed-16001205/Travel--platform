@@ -17,7 +17,7 @@ import { Role } from '../../common/enums/role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { HotelBooking } from '../../hotel-bookings/hotel-booking.schema';
-import { ReferenceDataService } from '../reference-data/reference-data.service';
+import { ReferenceDataService } from '../../reference-data/reference-data/reference-data.service';
 import { isRoomAvailableForStay } from './room-availability';
 
 class HotelInput {
@@ -520,12 +520,23 @@ export class HotelsController {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Enter a valid hotel id');
     const pageNo = Math.max(1, Number(page) || 1);
     const [items, total] = await Promise.all([
-      this.reviews.find({ hotelId: id, hidden: false }).populate('userId', 'name').sort({ createdAt: -1 })
+      this.reviews.find({ hotelId: id, hidden: false }).populate('userId', 'name status').sort({ createdAt: -1 })
         .skip((pageNo - 1) * 10).limit(10).lean(),
       this.reviews.countDocuments({ hotelId: id, hidden: false }),
     ]);
+    const decorated = items.map((item) => {
+      const person = item.userId as unknown as { name?: string; status?: string } | string | null;
+      if (!person || typeof person !== 'object') return item;
+      return {
+        ...item,
+        userId: {
+          ...person,
+          name: person.status === 'deactivated' ? 'Deleted user' : (person.name ?? 'Traveler'),
+        },
+      };
+    });
     const hotel = await this.hotels.findById(id).select('averageRating ratingCount');
-    return { items, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
+    return { items: decorated, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
   }
 
   @Get(':id')

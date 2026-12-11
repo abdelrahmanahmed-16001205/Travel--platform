@@ -6,6 +6,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Hotel } from '../hotels/hotels/hotel.schema';
 import { HotelBooking } from '../hotel-bookings/hotel-booking.schema';
@@ -35,17 +36,37 @@ export class ReviewsController {
   ) {}
 
   @Get('hotel/:hotelId')
-  async listForHotel(@Param('hotelId') hotelId: string, @Query('page') page = '1') {
+  @UseGuards(OptionalJwtAuthGuard)
+  async listForHotel(
+    @Param('hotelId') hotelId: string,
+    @Query('page') page = '1',
+    @CurrentUser() user?: { userId: string; role?: string },
+  ) {
     if (!Types.ObjectId.isValid(hotelId)) throw new BadRequestException('Enter a valid hotel id');
     const pageNo = Math.max(1, Number(page) || 1);
-    const filter = { hotelId, hidden: false };
+    const filter: Record<string, unknown> = user?.role === 'admin'
+      ? { hotelId }
+      : user?.userId
+        ? { hotelId, $or: [{ hidden: false }, { userId: new Types.ObjectId(user.userId) }] }
+        : { hotelId, hidden: false };
     const [items, total] = await Promise.all([
-      this.reviews.find(filter).populate('userId', 'name').sort({ createdAt: -1 })
+      this.reviews.find(filter).populate('userId', 'name status').sort({ createdAt: -1 })
         .skip((pageNo - 1) * 10).limit(10).lean(),
       this.reviews.countDocuments(filter),
     ]);
+    const decorated = items.map((item) => {
+      const person = item.userId as unknown as { name?: string; status?: string } | string | null;
+      if (!person || typeof person !== 'object') return item;
+      return {
+        ...item,
+        userId: {
+          ...person,
+          name: person.status === 'deactivated' ? 'Deleted user' : (person.name ?? 'Traveler'),
+        },
+      };
+    });
     const hotel = await this.hotels.findById(hotelId).select('averageRating ratingCount');
-    return { items, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
+    return { items: decorated, page: pageNo, pageSize: 10, total, averageRating: hotel?.averageRating ?? 0, ratingCount: hotel?.ratingCount ?? 0 };
   }
 
   @Post('booking/:bookingId')

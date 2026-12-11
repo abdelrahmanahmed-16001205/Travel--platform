@@ -1,14 +1,16 @@
 code,name,symbol
-USD,US Dollar,$
-EUR,Euro,€
-GBP,Pound Sterling,£
-EGP,Egyptian Pound,E£
-AED,UAE Dirham,د.إ
-SAR,Saudi Riyal,﷼
-JPY,Japanese Yen,¥
-CAD,Canadian Dollar,C$
-AUD,Australian Dollar,A$
+EGP,Egyptian Pound,EGP
+AED,UAE Dirham,AED
+GBP,British Pound,GBP
+USD,US Dollar,USD
+EUR,Euro,EUR
+JPY,Japanese Yen,JPY
+SAR,Saudi Riyal,SAR
+QAR,Qatari Riyal,QAR
+TRY,Turkish Lira,TRY
+CAD,Canadian Dollar,CAD
+SGD,Singapore Dollar,SGD
+AUD,Australian Dollar,AUD
 CHF,Swiss Franc,CHF
-TRY,Turkish Lira,₺
-INR,Indian Rupee,₹
-CNY,Chinese Yuan,¥
+INR,Indian Rupee,INR
+CNY,Chinese Yuan,CNY

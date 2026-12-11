@@ -64,9 +64,10 @@ export class PaymentsService {
 
   async bookingPaymentStatus(bookingModel: 'FlightBooking' | 'HotelBooking', bookingId: string) {
     const payment = await this.payments.findOne({ bookingModel, bookingId })
-      .select('status refundStatus stripeRefundId').sort({ createdAt: -1 }).lean();
+      .select('stripePaymentId status refundStatus stripeRefundId').sort({ createdAt: -1 }).lean();
     return payment ? {
       paymentStatus: payment.status,
+      paymentId: payment.stripePaymentId,
       refundStatus: payment.refundStatus ?? 'Not applicable',
       refundId: payment.stripeRefundId,
     } : { paymentStatus: 'Not paid', refundStatus: 'Not applicable' };

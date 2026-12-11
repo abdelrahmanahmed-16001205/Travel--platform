@@ -22,7 +22,7 @@ const MAX_LOGIN_FAILURES = 5;
 /** ACC-06: an authenticated session with no request for this long must log in again. */
 const IDLE_SESSION_TIMEOUT = 30 * 60 * 1000;
 const VERIFICATION_TTL = 24 * 60 * 60 * 1000;
-const RESET_TTL = 60 * 60 * 1000;
+const RESET_TTL = 30 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -95,7 +95,7 @@ export class AuthService {
       body: [
         `Hello ${user.name},`,
         '',
-        'Use the token below to choose a new password. It expires in one hour.',
+        'Use the token below to choose a new password. It expires in 30 minutes.',
         '',
         token,
         '',

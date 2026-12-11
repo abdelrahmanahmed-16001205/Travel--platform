@@ -7,6 +7,7 @@ export class ItineraryActivity {
   @Prop({ default: '' }) description: string;
   @Prop({ type: String }) time?: string;
   @Prop({ min: 0 }) cost?: number;
+  @Prop({ trim: true, uppercase: true, default: () => (process.env.PLATFORM_CURRENCY ?? 'EGP').toUpperCase() }) currency?: string;
   @Prop({ type: [String], default: [] }) images: string[];
 }
 

@@ -20,16 +20,18 @@ individually prove every sentence in each criterion.
 
 ## Latest local evidence
 
-- Backend unit tests: **415/415**; e2e tests: **208/208**.
-- Backend build, frontend lint, and frontend production build passed.
+- Backend unit tests: **420/420**; e2e tests: **208/208**.
+- Backend build and frontend production build passed. Public post, author, and itinerary routes are statically generated from server-fetched public data with revalidation.
+- Atlas smoke pass on 2026-12-11 after seeding D=2026-12-15: login returned EGP; CAI→LXR at D+5 returned a flight; the required empty CAI→FRA route returned zero; Cairo hotel search, Luxor-tagged posts, public itineraries, airports, and currencies returned 200.
+- On-demand evaluation network smoke pass: every one of 15 country origins had a served route and its two excluded destinations returned zero. Weekly route counts vary by day (Sun–Sat: 2, 4, 1, 3, 2, 4, 3), and departure hours shift by route/date. Holiday fare multipliers cover global, national, and Egyptian holidays.
 - Earlier live API smoke run: **74/74** assertions passed, using demo payments.
 - Additional scenario run: **22/22** passed, covering idle expiry, self-deactivation, moderator provisioning and first-login password change, hotel room availability and conflicting holds, provider visibility, airline policy/flight creation and cancellation, comment lifecycle, favourites, reports, and uploads.
-- Browser check confirmed a guest visiting `/bookings/flights` is redirected to `/login`, and a demo flight ticket downloads as a valid PDF.
-- Reference data endpoint returned 16 airports (all eight required codes), 13 currencies, 16 cities, and 15 countries.
+- Browser checks rendered public post/comments/author, author page, public itinerary, round-trip flight results and EGP prices. A demo flight and hotel payment completed; the flight e-ticket PDF endpoint returned `application/pdf` and `%PDF-`.
+- Current Atlas reference endpoints returned 17 airports, 15 currencies, and 17 cities. Dataset counts may grow when supplemental evaluation data is loaded.
 
-The live runs create disposable local test records and use the demo payment
-path; they are not evidence of real Stripe processing or evaluation-environment
-behavior.
+The real Stripe test-mode flow remains unverified: Stripe credentials are not
+configured in this checkout. The payment confirmation just described used the
+explicit local demo-payment mode; it is not evidence of Stripe processing.
 
 ## Remaining verification
 

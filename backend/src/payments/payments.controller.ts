@@ -18,6 +18,7 @@ import Stripe from 'stripe';
 import type { Request } from 'express';
 import { Notification } from '../notifications/notification.schema';
 import { runAtomic } from '../common/transaction';
+import { platformCurrencyCode, platformCurrencyLower } from '../common/currency';
 
 @ApiTags('Policies & payments')
 @Controller('payments')
@@ -42,6 +43,8 @@ export class PaymentsController {
    * available in production, where a missing Stripe key must surface as 503.
    */
   private get demoPaymentsEnabled(): boolean {
+    const flag = process.env.DEMO_PAYMENTS?.trim().toLowerCase();
+    if (flag !== undefined && flag !== '') return !['false', '0', 'off'].includes(flag) && !this.stripe;
     return !this.stripe && process.env.NODE_ENV !== 'production';
   }
 
@@ -81,13 +84,13 @@ export class PaymentsController {
       const demoId = `demo_pi_${randomBytes(8).toString('hex')}`;
       await this.payments.create({
         userId: user.userId, bookingModel: 'FlightBooking', bookingId: booking._id, stripePaymentId: demoId,
-        amount: amountCents, currency: 'usd', status: 'Pending',
+        amount: amountCents, currency: platformCurrencyLower(), status: 'Pending',
       });
-      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: 'usd' };
+      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: platformCurrencyLower() };
     }
 
     const intent = await this.stripe.paymentIntents.create({
-      amount: amountCents, currency: 'usd',
+      amount: amountCents, currency: platformCurrencyLower(),
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: 'flight' },
     });
@@ -142,7 +145,7 @@ export class PaymentsController {
       const stripeIntent = this.stripe
         ? await this.stripe.paymentIntents.create({
             amount: amountCents,
-            currency: 'usd',
+            currency: platformCurrencyLower(),
             automatic_payment_methods: { enabled: true },
             metadata: { bookingId, bookingType: 'flight-change', newFlightId: input.flightId, cabin: input.cabin },
           })
@@ -155,7 +158,7 @@ export class PaymentsController {
         bookingId: new Types.ObjectId(bookingId),
         stripePaymentId: paymentId,
         amount: amountCents,
-        currency: stripeIntent?.currency ?? 'usd',
+        currency: stripeIntent?.currency ?? platformCurrencyLower(),
         status: 'Pending',
         changeFlightId: new Types.ObjectId(input.flightId),
         changeCabin: input.cabin,
@@ -170,7 +173,7 @@ export class PaymentsController {
         clientSecret: stripeIntent?.client_secret ?? `demo_secret_${paymentId}`,
         paymentId,
         amount: amountCents,
-        currency: stripeIntent?.currency ?? 'usd',
+        currency: stripeIntent?.currency ?? platformCurrencyLower(),
         quote,
       };
     } catch (error) {
@@ -196,13 +199,13 @@ export class PaymentsController {
       const demoId = `demo_pi_${randomBytes(8).toString('hex')}`;
       await this.payments.create({
         userId: user.userId, bookingModel: 'HotelBooking', bookingId: booking._id,
-        stripePaymentId: demoId, amount: amountCents, currency: 'usd', status: 'Pending',
+        stripePaymentId: demoId, amount: amountCents, currency: platformCurrencyLower(), status: 'Pending',
       });
-      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: 'usd' };
+      return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, amount: amountCents, currency: platformCurrencyLower() };
     }
 
     const intent = await this.stripe.paymentIntents.create({
-      amount: amountCents, currency: 'usd',
+      amount: amountCents, currency: platformCurrencyLower(),
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: 'hotel' },
     });
@@ -354,13 +357,13 @@ export class PaymentsController {
       await previous.save();
       await this.payments.create({
         userId: user.userId, bookingModel: model, bookingId: booking._id,
-        stripePaymentId: demoId, amount: amountCents, currency: 'usd', status: 'Pending',
+        stripePaymentId: demoId, amount: amountCents, currency: platformCurrencyLower(), status: 'Pending',
       });
       return { mode: 'demo', clientSecret: `demo_secret_${demoId}`, paymentId: demoId, retryOf: previous.stripePaymentId };
     }
 
     const intent = await this.stripe.paymentIntents.create({
-      amount: amountCents, currency: 'usd',
+      amount: amountCents, currency: platformCurrencyLower(),
       automatic_payment_methods: { enabled: true },
       metadata: { bookingId: booking.id, bookingType: model === 'FlightBooking' ? 'flight' : 'hotel', retryOf: previous.stripePaymentId },
     });
@@ -416,7 +419,7 @@ export class PaymentsController {
       previousTotal: booking.total,
       newTotal,
       priceDifference: Math.round((newTotal - booking.total) * 100) / 100,
-      currency: 'USD',
+      currency: platformCurrencyCode(),
     };
   }
 
@@ -508,12 +511,17 @@ export class PaymentsController {
         { $set: { status: 'Confirmed' } }, { returnDocument: 'after', session },
       );
       if (!booking) return null;
-      const inventory = await this.flights.updateOne(
-        { _id: booking.flightId },
-        { $inc: { 'cabins.$[cabin].heldSeats': -booking.seats, 'cabins.$[cabin].bookedSeats': booking.seats } },
-        { session, arrayFilters: [{ 'cabin.category': booking.cabin, 'cabin.heldSeats': { $gte: booking.seats } }] },
-      );
-      if (!inventory.modifiedCount) throw new BadRequestException('Could not confirm the reserved seats');
+      const legs = booking.segments?.length
+        ? booking.segments
+        : [{ flightId: booking.flightId, cabin: booking.cabin, seats: booking.seats }];
+      for (const leg of legs) {
+        const inventory = await this.flights.updateOne(
+          { _id: leg.flightId },
+          { $inc: { 'cabins.$[cabin].heldSeats': -leg.seats, 'cabins.$[cabin].bookedSeats': leg.seats } },
+          { session, arrayFilters: [{ 'cabin.category': leg.cabin, 'cabin.heldSeats': { $gte: leg.seats } }] },
+        );
+        if (!inventory.modifiedCount) throw new BadRequestException('Could not confirm the reserved seats');
+      }
       return booking;
     });
     if (savedBooking) await this.notifications.create({

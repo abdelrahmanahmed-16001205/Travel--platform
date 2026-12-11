@@ -19,77 +19,47 @@ The only thing that can break syncing is giving clients different databases or
 different backends. That is controlled entirely by `MONGODB_URI` and
 `NEXT_PUBLIC_API_URL`.
 
-## 2. Choose one topology
+## 2. Four-laptop topology (evaluation configuration)
 
-### One-command host setup (recommended: Option B)
-
-On the laptop that will host, from the repository root:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup-host.ps1
-```
-
-The script detects the LAN address, writes `NEXT_PUBLIC_API_URL` into
-`frontend/.env.local`, sets `CORS_ORIGIN=*` in `backend/.env`, and adds firewall
-rules for TCP 3000/3001 when run as Administrator. Re-run it if the Wi-Fi
-address changes. Then start the backend and `npm run dev -- -H 0.0.0.0`.
-
-### Network on the day
-
-All four laptops must reach each other. Two ways, in order of reliability:
-
-1. **The host creates the hotspot** (most reliable). On the host: Settings →
-   Network & internet → Mobile hotspot → turn on. The other three laptops join
-   that hotspot. The host is then the gateway, usually `192.168.137.1`, so it can
-   always be reached. Run `scripts\setup-host.ps1` again after starting the
-   hotspot, because the address changed.
-2. **Everyone joins the same router/hotspot.** Works when the access point allows
-   client-to-client traffic. Many phone hotspots and guest Wi-Fi networks enable
-   client isolation, which silently blocks laptop-to-laptop access; if the other
-   three cannot open the URL, switch to way 1.
-
-`NEXT_PUBLIC_API_URL` is read when the frontend starts, so run
-`setup-host.ps1` before `npm run dev`, and restart the frontend whenever the
-host's address changes.
+Each laptop runs its own frontend and backend, and **all four backends connect
+to the same MongoDB Atlas database**. This avoids LAN-IP/CORS/cookie problems:
+each browser uses `localhost` for its own stack. Uploads are stored in MongoDB
+GridFS, so an image uploaded through any backend is available through the other
+backends as well.
 
 Each laptop signs in with its own account, so activity is attributed correctly.
 Reading the blog is public; liking, commenting, publishing, and booking require
 a signed-in user. Changes are stored in one database and appear on the other
 laptops when their page loads or is refreshed (there is no live push).
 
-### Option A — Each laptop runs the full stack, all share one Atlas database
+1. Allow the four evaluation networks in Atlas. `0.0.0.0/0` can be used only
+   for the evaluation window if their changing public IPs cannot be allowlisted.
+2. Create `backend/.env` on each laptop using `backend/.env.example`. Set the
+   **same** `MONGODB_URI`, `JWT_SECRET`, and `JWT_REFRESH_SECRET` on all four.
+3. Set each `frontend/.env.local` to
+   `NEXT_PUBLIC_API_URL=http://localhost:3001/api`, then build the frontend
+   after setting that variable.
+4. Start the backend and frontend on every laptop, then open
+   `http://localhost:3000` on that laptop. Use one distinct account per laptop;
+   a single account has one refresh-token session.
 
-1. Create one MongoDB Atlas cluster and one database user. Whitelist all four
-   laptops (or use `0.0.0.0/0` for the evaluation window only).
-2. Put the same `MONGODB_URI` in `backend/.env` on all four laptops.
-3. Keep the default local URLs:
-   - `backend/.env`: `PORT=3001`, `CORS_ORIGIN=http://localhost:3000`
-   - `frontend/.env.local`: `NEXT_PUBLIC_API_URL=http://localhost:3001/api`
-4. On each laptop run `npm run start:dev` in `backend` and `npm run dev` in
-   `frontend`, then open `http://localhost:3000`.
+`CORS_ORIGIN=*` is configured for the evaluation setup. Keep the backend
+development-only cookie settings consistent; do not set `NODE_ENV=production`
+unless the secure-cookie and HTTPS deployment has been tested.
 
-`localhost:3000` and `localhost:3001` are the same site to the browser (ports are
-ignored for cookies), so login cookies work without extra configuration. All four
-backends write to the same Atlas database, so data syncs.
+Do not use `scripts/setup-host.ps1` for this chosen topology: it configures a
+single LAN host and conflicts with each laptop using its own localhost stack.
 
-### Option B — One host serves the app, the other laptops use a browser
-
-1. On the host laptop set `MONGODB_URI` to the shared Atlas database (or keep a
-   local MongoDB, since there is only one backend). Run
-   `scripts\setup-host.ps1` so the frontend points at this machine's LAN address.
-2. Start the backend normally. Node listens on all interfaces.
-3. Start the frontend bound to the LAN:
-   `npm run dev -- -H 0.0.0.0`
-4. Allow inbound TCP 3000 (and 3001 if the frontend calls the backend directly)
-   through Windows Firewall on the host.
-5. On the other three laptops open `http://<host-ip>:3000`.
-
-If the browser on another laptop calls the backend directly, add that laptop's
-frontend origin to `CORS_ORIGIN` in `backend/.env`
-(`CORS_ORIGIN=http://192.168.1.10:3000,http://192.168.1.11:3000,...`), or set
-`CORS_ORIGIN=*` to let the backend reflect any origin during the evaluation.
-
-Both options satisfy the requirement; Option B needs no per-laptop setup.
+For flight availability, `DEMO_AUTO_FLIGHTS=network` enables multiple daily
+on-demand departures among all 15 airport countries. Per-route counts vary by
+weekday from one to four (the weekly pattern includes both one- and two-flight
+days), and departure hours shift by route/date. Each origin country has two
+intentionally excluded destination countries, so the network is broad but not
+complete. Fares vary by date and
+apply seasonal and regional holiday multipliers, including Egyptian national,
+Coptic, Ramadan, and Eid periods.
+`DEMO_EMPTY_ROUTE=CAI-FRA@2026-12-20` preserves the required empty-route check.
+Use `DEMO_AUTO_FLIGHTS=false` if only the fixed seed flights should be available.
 
 ## 3. Seeding
 
@@ -105,32 +75,35 @@ Both options satisfy the requirement; Option B needs no per-laptop setup.
 Because they are upserts, starting the backend several times (or on several
 laptops at once) does not duplicate rows.
 
-### Supplied evaluation data
+### Evaluation seed (Seed List)
 
-When the dataset is shared, place it under `backend/seed-data/` and import it
-before the evaluation:
+The evaluation seed is `backend/scripts/seed-evaluation.mjs`. It inserts the
+required demonstration records and can preserve them on subsequent runs.
+After dependencies are installed and the backend `.env` points to the target
+database:
 
 ```powershell
-# JSON array or JSON Lines exported per collection
-mongoimport --uri "$env:MONGODB_URI" --collection posts --file seed-data/posts.json --jsonArray
+cd backend
+npm run seed:evaluation -- --date 2026-12-15
 ```
 
-Rules that keep the API happy:
+The destructive reset/reseed option clears the evaluation collections first.
+Use it only when intentionally rebuilding the evaluation database:
 
-- Keep `_id` values as valid ObjectIds or omit them so MongoDB generates them.
-- Reference users by real `_id` values from the `users` collection.
-- Use ISO 3166-1 alpha-2 country codes (`EG`, `AE`) and the seeded `cityId`
-  values (`cairo`, `dubai`) for itineraries, flights and hotels.
-- For accounts, create them through the API or set a bcrypt hash; do not insert
-  plain-text passwords.
-- After importing, start the backend once so the automatic seeds run, then open
-  `GET /api/reference-data/airports` and confirm the expected rows.
+```powershell
+npm run seed:evaluation:reset -- --date 2026-12-15
+```
+
+Use one fixed date `D` from the Seed List and keep it the same for the demo.
+`--reapply hold|lock|session` reapplies those exceptional states. `--stripe`
+requires real Stripe test credentials and is not a substitute for running the
+Stripe webhook test. The official airport CSV is retained; required extra
+evaluation records (including Luxor/LXR) are documented in the seed script.
 
 ### Minimum pre-evaluation data check
 
-1. `GET /api/reference-data/currencies` → 13 currencies
-2. `GET /api/reference-data/airports` → 16 airports, including CAI, DXB, LHR,
-   JFK, CDG, FRA, IST, SIN
+1. `GET /api/reference-data/currencies` returns the seeded currency list
+2. `GET /api/reference-data/airports` includes the required airport codes
 3. Admin login with `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` returns 200
 4. `GET /api/hotels/search?limit=5` returns hotels
 5. `GET /api/flights/search?...` returns flights (or demo flights are generated)
@@ -160,12 +133,15 @@ deleted the post and it disappeared for laptop 4.
 | `NEXT_PUBLIC_API_URL` | `frontend/.env.local` | Backend base URL including `/api` |
 | `REQUIRE_EMAIL_VERIFICATION` | `backend/.env` | Set `false` if the evaluation has no mailbox access |
 
-## 6. Known limits
+## 6. Known limits and verification
 
-- Updates appear after a page load/refresh or navigation; there is no websocket
-  push. If the evaluators expect changes to appear without any interaction, a
-  polling or realtime layer has to be added.
-- Uploaded files live on the laptop that runs the backend (`backend/uploads`).
-  With Option A each laptop has its own uploads folder, so an image uploaded on
-  one laptop is not visible on the others even though the post row is shared. Use
-  Option B for a single uploads folder, or move uploads to shared object storage.
+- Updates are shared through Atlas and appear after reload/navigation; there is
+  no websocket live push.
+- GridFS requires MongoDB connectivity and sufficient Atlas storage.
+- Real Stripe test-mode payment, webhook, failure/retry, and refund acceptance
+  still require Stripe test credentials and an externally reachable webhook
+  (for example Stripe CLI forwarding). Without keys, do not claim a real Stripe
+  transaction was demonstrated.
+- The CSV remains the authoritative acceptance checklist. Automated suite
+  results and representative smoke tests are evidence, not proof that every
+  one of its 104 user-story rows has been independently accepted.

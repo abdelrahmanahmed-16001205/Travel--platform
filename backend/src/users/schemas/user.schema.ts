@@ -61,7 +61,7 @@ export class User {
   @Prop({ type: Date })
   lastActivityAt?: Date;
 
-  @Prop({ default: 'USD' })
+  @Prop({ default: () => (process.env.PLATFORM_CURRENCY ?? 'EGP').toUpperCase() })
   preferredCurrency: string;
 
   // Only for hotel_moderator / airline_moderator: the one provider they manage

@@ -24,8 +24,10 @@ describe('FlightScheduleService', () => {
     ({
       findAirport: jest.fn((code: string) => {
         const upper = code.trim().toUpperCase();
-        if (upper === 'CAI') return { code: 'CAI', timeZone: 'Africa/Cairo' };
-        if (upper === 'DXB') return { code: 'DXB', timeZone: 'Asia/Dubai' };
+        if (upper === 'CAI') return { code: 'CAI', countryCode: 'EG', timeZone: 'Africa/Cairo' };
+        if (upper === 'DXB') return { code: 'DXB', countryCode: 'AE', timeZone: 'Asia/Dubai' };
+        if (upper === 'HND') return { code: 'HND', countryCode: 'JP', timeZone: 'Asia/Tokyo' };
+        if (upper === 'FRA') return { code: 'FRA', countryCode: 'DE', timeZone: 'Europe/Berlin' };
         return null;
       }),
     }) as never;
@@ -45,8 +47,8 @@ describe('FlightScheduleService', () => {
     expect(airlines.updateOne).toHaveBeenCalledTimes(5);
   });
 
-  it('generates varied-timing flights with all 4 cabins for any future date between two airports', async () => {
-    const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  it('generates four varied-timing flights with all 4 cabins for a regular future day', async () => {
+    const futureDate = '2027-01-04'; // Monday: four daily departures.
     const flights = {
       countDocuments: jest.fn().mockResolvedValue(0),
       insertMany: jest.fn().mockResolvedValue([]),
@@ -63,12 +65,12 @@ describe('FlightScheduleService', () => {
       departureAt: Date;
       cabins: Array<{ category: string; seats: number }>;
     }>;
-    expect(createdDocs).toHaveLength(5);
+    expect(createdDocs).toHaveLength(4);
     expect(createdDocs.every((d) => d.departureAirport === 'CAI' && d.arrivalAirport === 'DXB')).toBe(true);
 
-    // Timings vary across the day
+    // Four distinct times are spread across the day.
     const hours = createdDocs.map((d) => d.departureAt.getTime());
-    expect(new Set(hours).size).toBe(5);
+    expect(new Set(hours).size).toBe(4);
 
     // Every generated flight offers First, Business, Premium Economy, Economy
     expect(createdDocs[0].cabins.map((c) => c.category)).toEqual([
@@ -77,6 +79,25 @@ describe('FlightScheduleService', () => {
       'Premium Economy',
       'Economy',
     ]);
+  });
+
+  it('varies the number and departure times throughout a week', async () => {
+    const start = new Date('2027-01-03T00:00:00.000Z'); // Sunday
+    const counts: number[] = [];
+    const firstHours: number[] = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const day = new Date(start);
+      day.setUTCDate(day.getUTCDate() + offset);
+      const flights = { countDocuments: jest.fn().mockResolvedValue(0), insertMany: jest.fn().mockResolvedValue([]) };
+      const service = new FlightScheduleService(flights as never, makeAirlinesModel() as never, makeReferenceData());
+      await service.ensureRouteDateFlights('CAI', 'DXB', day.toISOString().slice(0, 10), 'Africa/Cairo');
+      const createdDocs = flights.insertMany.mock.calls[0][0] as Array<{ departureAt: Date }>;
+      counts.push(createdDocs.length);
+      firstHours.push(createdDocs[0].departureAt.getUTCHours());
+      expect(new Set(createdDocs.map((flight) => flight.departureAt.getTime())).size).toBe(createdDocs.length);
+    }
+    expect(counts).toEqual([2, 4, 1, 3, 2, 4, 3]);
+    expect(new Set(firstHours).size).toBeGreaterThan(1);
   });
 
   it('skips generation when 4 or more scheduled flights already exist', async () => {
@@ -129,11 +150,11 @@ describe('FlightScheduleService', () => {
     };
 
     const newYear = await generated('2026-12-31');
-    const quiet = await generated('2027-03-01');
+    const quiet = await generated('2027-03-20');
 
     expect(newYear.docs[0].season).toBe('New Year peak');
     expect(quiet.docs[0].season).toBeUndefined();
-    // Same route and same five slots: the New Year demand multiplier must win.
+    // Same route and same four slots: the New Year demand multiplier must win.
     expect(newYear.economy).toBeGreaterThan(quiet.economy * 1.2);
   });
 
@@ -146,6 +167,39 @@ describe('FlightScheduleService', () => {
       expect(flights.countDocuments).not.toHaveBeenCalled();
     } finally {
       delete process.env.DEMO_AUTO_FLIGHTS;
+    }
+  });
+
+  it('generates across the evaluation network but honors each origin country exclusion list', async () => {
+    process.env.DEMO_AUTO_FLIGHTS = 'network';
+    try {
+      const flights = { countDocuments: jest.fn().mockResolvedValue(0), insertMany: jest.fn().mockResolvedValue([]) };
+      const service = new FlightScheduleService(flights as never, makeAirlinesModel() as never, makeReferenceData());
+      const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+
+      await service.ensureRouteDateFlights('CAI', 'DXB', futureDate, 'Africa/Cairo');
+      expect(flights.insertMany).toHaveBeenCalledTimes(1);
+      await service.ensureRouteDateFlights('CAI', 'HND', futureDate, 'Africa/Cairo');
+      expect(flights.insertMany).toHaveBeenCalledTimes(1);
+      await service.ensureRouteDateFlights('DXB', 'HND', futureDate, 'Asia/Dubai');
+      expect(flights.insertMany).toHaveBeenCalledTimes(2);
+    } finally {
+      delete process.env.DEMO_AUTO_FLIGHTS;
+    }
+  });
+
+  it('keeps the configured evaluation route/date empty', async () => {
+    process.env.DEMO_AUTO_FLIGHTS = 'network';
+    process.env.DEMO_EMPTY_ROUTE = 'CAI-FRA@2026-12-20';
+    try {
+      const flights = { countDocuments: jest.fn(), insertMany: jest.fn() };
+      const service = new FlightScheduleService(flights as never, makeAirlinesModel() as never, makeReferenceData());
+      await service.ensureRouteDateFlights('CAI', 'FRA', '2026-12-20', 'Africa/Cairo');
+      expect(flights.countDocuments).not.toHaveBeenCalled();
+      expect(flights.insertMany).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.DEMO_AUTO_FLIGHTS;
+      delete process.env.DEMO_EMPTY_ROUTE;
     }
   });
 });

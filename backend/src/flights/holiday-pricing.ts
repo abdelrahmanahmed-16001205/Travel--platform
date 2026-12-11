@@ -38,6 +38,27 @@ const REGIONAL_RECURRING: RecurringWindow[] = [
   { label: 'Independence Day', multiplier: 1.2, from: '07-01', to: '07-06', countries: ['US'] },
   { label: 'Golden Week', multiplier: 1.2, from: '04-27', to: '05-06', countries: ['JP'] },
   { label: 'Obon', multiplier: 1.22, from: '08-11', to: '08-16', countries: ['JP'] },
+  { label: 'Coptic Christmas', multiplier: 1.28, from: '01-06', to: '01-08', countries: ['EG'] },
+  { label: 'Egypt Revolution Day', multiplier: 1.24, from: '01-24', to: '01-26', countries: ['EG'] },
+  { label: 'Japan National Foundation Day', multiplier: 1.2, from: '02-10', to: '02-12', countries: ['JP'] },
+  { label: 'Japan Emperor’s Birthday', multiplier: 1.2, from: '02-22', to: '02-24', countries: ['JP'] },
+  { label: 'Sinai Liberation Day', multiplier: 1.22, from: '04-24', to: '04-26', countries: ['EG'] },
+  { label: 'Labour Day', multiplier: 1.2, from: '04-30', to: '05-02', countries: ['EG', 'GB', 'FR', 'DE', 'IT', 'ES'] },
+  { label: 'June 30 Revolution Day', multiplier: 1.24, from: '06-29', to: '07-01', countries: ['EG'] },
+  { label: 'July 23 Revolution Day', multiplier: 1.24, from: '07-22', to: '07-24', countries: ['EG'] },
+  { label: 'Armed Forces Day', multiplier: 1.24, from: '10-05', to: '10-07', countries: ['EG'] },
+  { label: 'Coptic New Year (Nayrouz)', multiplier: 1.22, from: '09-10', to: '09-12', countries: ['EG'] },
+  { label: 'National Day', multiplier: 1.22, from: '12-01', to: '12-03', countries: ['AE'] },
+  { label: 'Australia Day', multiplier: 1.2, from: '01-25', to: '01-27', countries: ['AU'] },
+  { label: 'Bastille Day', multiplier: 1.2, from: '07-13', to: '07-15', countries: ['FR'] },
+  { label: 'Saudi National Day', multiplier: 1.22, from: '09-22', to: '09-24', countries: ['SA'] },
+  { label: 'German Unity Day', multiplier: 1.2, from: '10-02', to: '10-04', countries: ['DE'] },
+  { label: 'Qatar National Day', multiplier: 1.22, from: '12-17', to: '12-19', countries: ['QA'] },
+  { label: 'Republic Day', multiplier: 1.2, from: '10-28', to: '10-30', countries: ['TR'] },
+  { label: 'Italian Republic Day', multiplier: 1.2, from: '06-01', to: '06-03', countries: ['IT'] },
+  { label: 'Spain National Day', multiplier: 1.2, from: '10-11', to: '10-13', countries: ['ES'] },
+  { label: 'Canada Day', multiplier: 1.2, from: '06-30', to: '07-02', countries: ['CA'] },
+  { label: 'Singapore National Day', multiplier: 1.2, from: '08-08', to: '08-10', countries: ['SG'] },
 ];
 
 const EAST_ASIA = ['CN', 'HK', 'TW', 'SG', 'MY', 'VN', 'KR'];
@@ -62,6 +83,13 @@ const DATED: Window[] = [
   { label: 'Eid al-Adha', multiplier: 1.3, from: '2026-05-25', to: '2026-05-29', countries: MUSLIM_MAJORITY },
   { label: 'Eid al-Adha', multiplier: 1.3, from: '2027-05-15', to: '2027-05-19', countries: MUSLIM_MAJORITY },
   { label: 'Eid al-Adha', multiplier: 1.3, from: '2028-05-04', to: '2028-05-08', countries: MUSLIM_MAJORITY },
+  // Approximate lunar-calendar public holidays; dates can move by a day with moon sighting.
+  { label: 'Hijri New Year', multiplier: 1.2, from: '2026-06-16', to: '2026-06-17', countries: MUSLIM_MAJORITY },
+  { label: 'Prophet’s Birthday', multiplier: 1.22, from: '2026-08-25', to: '2026-08-26', countries: MUSLIM_MAJORITY },
+  { label: 'Hijri New Year', multiplier: 1.2, from: '2027-06-06', to: '2027-06-07', countries: MUSLIM_MAJORITY },
+  { label: 'Prophet’s Birthday', multiplier: 1.22, from: '2027-08-15', to: '2027-08-16', countries: MUSLIM_MAJORITY },
+  { label: 'Hijri New Year', multiplier: 1.2, from: '2028-05-26', to: '2028-05-27', countries: MUSLIM_MAJORITY },
+  { label: 'Prophet’s Birthday', multiplier: 1.22, from: '2028-08-04', to: '2028-08-05', countries: MUSLIM_MAJORITY },
   // Diwali
   { label: 'Diwali', multiplier: 1.25, from: '2025-10-18', to: '2025-10-24', countries: ['IN', 'NP'] },
   { label: 'Diwali', multiplier: 1.25, from: '2026-11-05', to: '2026-11-11', countries: ['IN', 'NP'] },
@@ -113,6 +141,53 @@ function thanksgivingWindow(year: number): Window {
   };
 }
 
+/** Orthodox Easter Sunday in Gregorian calendar (valid for contemporary years). */
+function orthodoxEaster(year: number): string {
+  const a = year % 4;
+  const b = year % 7;
+  const c = year % 19;
+  const d = (19 * c + 15) % 30;
+  const e = (2 * a + 4 * b - d + 34) % 7;
+  const value = d + e + 114;
+  const julianMonth = Math.floor(value / 31);
+  const julianDay = (value % 31) + 1;
+  // The Julian/Gregorian calendar difference is 13 days through 2099.
+  const gregorian = new Date(Date.UTC(year, julianMonth - 1, julianDay + 13));
+  return gregorian.toISOString().slice(0, 10);
+}
+
+function egyptianMovableHolidays(year: number): Window[] {
+  const easter = new Date(`${orthodoxEaster(year)}T00:00:00.000Z`);
+  easter.setUTCDate(easter.getUTCDate() + 1); // Sham El-Nessim, Easter Monday
+  const shamElNessim = easter.toISOString().slice(0, 10);
+  const ramadan: Record<number, [string, string]> = {
+    2025: ['2025-03-01', '2025-03-29'],
+    2026: ['2026-02-18', '2026-03-19'],
+    2027: ['2027-02-08', '2027-03-09'],
+    2028: ['2028-01-28', '2028-02-26'],
+    2029: ['2029-01-16', '2029-02-14'],
+    2030: ['2030-01-06', '2030-02-04'],
+  };
+  const windows: Window[] = [{
+    label: 'Sham El-Nessim',
+    multiplier: 1.28,
+    from: shamElNessim,
+    to: shamElNessim,
+    countries: ['EG'],
+  }];
+  const ramadanDates = ramadan[year];
+  if (ramadanDates) {
+    windows.push({
+      label: 'Ramadan travel season',
+      multiplier: 1.18,
+      from: ramadanDates[0],
+      to: ramadanDates[1],
+      countries: ['EG'],
+    });
+  }
+  return windows;
+}
+
 /**
  * Best applicable holiday multiplier for a travel date and the route's
  * countries. Windows do not stack: the strongest applicable demand wins.
@@ -140,7 +215,7 @@ export function holidayPricing(date: string, countryCodes: string[] = []): Holid
     if (inRecurring(dayKey, window)) consider(window);
   }
 
-  const dated = [...DATED, thanksgivingWindow(year)];
+  const dated = [...DATED, thanksgivingWindow(year), ...egyptianMovableHolidays(year)];
   for (const window of dated) {
     if (date >= window.from && date <= window.to) consider(window);
   }

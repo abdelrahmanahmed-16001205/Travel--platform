@@ -89,41 +89,75 @@ export default function Home() {
   const todayStr = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-12">
       {/* Hero Section */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-sky-800 p-6 text-white shadow-xl sm:p-10">
+      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-sky-800 p-5 text-white shadow-xl sm:p-8 lg:p-10">
         <div className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-sky-400/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-10 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
 
-        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold tracking-wide text-sky-100 backdrop-blur-xs">
-              ✈ {user ? `Welcome back, ${user.name || user.email}` : '16 Global Hubs • Daily Flights • Whole-Plane Seat Selection'}
-            </span>
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl">
-              Fly anywhere, pick your exact seat, explore the world.
-            </h1>
-            <p className="mt-3 text-base text-sky-100/90 sm:text-lg">
-              Instant flights on every date between every airport, live interactive airplane seat maps, clickable world map guides, and verified stays.
-            </p>
-          </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <svg className="absolute inset-y-0 right-0 h-full w-full opacity-75 sm:w-[68%] sm:opacity-90" viewBox="0 0 720 460" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <radialGradient id="heroSun">
+                <stop stopColor="#e0f2fe" stopOpacity=".78" />
+                <stop offset="1" stopColor="#7dd3fc" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="heroHorizon" x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="#38bdf8" stopOpacity=".1" />
+                <stop offset="1" stopColor="#020617" stopOpacity=".62" />
+              </linearGradient>
+            </defs>
+            <circle cx="532" cy="106" r="112" fill="url(#heroSun)" />
+            <circle cx="532" cy="106" r="43" fill="#bae6fd" fillOpacity=".32" />
+            <path d="M0 286c130-36 180 20 304-8s204-41 416-6v188H0z" fill="#0c4a6e" fillOpacity=".66" />
+            <path d="M0 326c150-31 242 17 372-20s198-10 348 13v141H0z" fill="#082f49" fillOpacity=".88" />
+            <path d="M70 141c100-95 259-95 370-25s160 60 210-30" fill="none" stroke="#bae6fd" strokeDasharray="5 9" strokeOpacity=".82" strokeWidth="2" />
+            <circle cx="70" cy="141" r="5" fill="#fff" />
+            <circle cx="650" cy="86" r="5" fill="#fff" />
+            <g transform="translate(375 82) rotate(-12)">
+              <path d="m0 15 44-15-9 13 21 6-1 4-24-1-7 12-5 1 2-12L0 20z" fill="#fff" />
+            </g>
+            <path d="M0 0h720v460H0z" fill="url(#heroHorizon)" />
+          </svg>
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-blue-950/90 to-blue-950/10 sm:via-blue-950/75 sm:to-transparent" />
+        </div>
 
-          <div className="grid grid-cols-3 gap-3 text-center sm:w-auto">
-            {[
-              { value: '240+', label: 'Daily Routes' },
-              { value: '5+', label: 'Timings / Day' },
-              { value: '100%', label: 'Interactive Seats' },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
-                <p className="text-xl font-extrabold text-white sm:text-2xl">{stat.value}</p>
-                <p className="text-[11px] font-medium text-sky-200">{stat.label}</p>
-              </div>
-            ))}
+        <div className="relative z-10 max-w-2xl">
+          <span className="inline-flex items-center gap-2 rounded-full border border-sky-100/20 bg-white/10 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-sky-100 backdrop-blur-sm">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_12px_#67e8f9]" />
+            {user ? `Welcome back, ${user.name || user.email}` : 'Travel, made personal'}
+          </span>
+          <h1 className="mt-5 max-w-xl text-4xl font-extrabold leading-[1.04] tracking-tight sm:text-5xl lg:text-6xl">
+            Your next journey
+            <br />
+            starts <span className="text-sky-300">somewhere.</span>
+          </h1>
+          <p className="mt-4 max-w-lg text-sm leading-6 text-sky-100/90 sm:text-base sm:leading-7">
+            Compare flights, choose your seat, and find a stay—all in one place.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href="#trip-search"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-sky-900 shadow-lg shadow-slate-950/15 transition hover:-translate-y-0.5 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Search flights <span aria-hidden="true">→</span>
+            </a>
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/35 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Explore destinations
+            </Link>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-xs text-sky-100/90">
+            <span><strong className="text-white">15</strong> countries</span>
+            <span><strong className="text-white">1–4</strong> departures per day</span>
+            <span><strong className="text-white">Interactive</strong> seat maps</span>
           </div>
         </div>
 
         {/* Supercharged Multi-Tab Search Widget */}
-        <div className="relative z-10 mt-8 rounded-2xl bg-white p-4 text-slate-900 shadow-xl sm:p-6">
+        <div id="trip-search" className="relative z-10 mt-8 scroll-mt-24 rounded-2xl bg-white p-4 text-slate-900 shadow-xl sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="flex flex-wrap gap-2">
               {([

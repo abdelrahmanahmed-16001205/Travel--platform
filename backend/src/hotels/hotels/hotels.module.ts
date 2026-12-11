@@ -5,7 +5,7 @@ import { HotelsController } from './hotels.controller';
 import { HotelSeedService } from './hotel-seed.service';
 import { HotelBooking, HotelBookingSchema } from '../../hotel-bookings/hotel-booking.schema';
 import { Review, ReviewSchema } from '../../reviews/review.schema';
-import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { ReferenceDataModule } from '../../reference-data/reference-data/reference-data.module';
 
 @Module({
   imports: [MongooseModule.forFeature([

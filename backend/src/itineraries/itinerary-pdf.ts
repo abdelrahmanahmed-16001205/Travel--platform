@@ -1,5 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import { Itinerary } from './itinerary.schema';
+import { platformCurrencyCode } from '../common/currency';
 
 const PAGE_WIDTH = 595.28; // A4
 const PAGE_HEIGHT = 841.89;
@@ -95,7 +96,7 @@ export async function buildItineraryPdf(itinerary: Itinerary & { _id: unknown })
     if (day.activities?.length) {
       for (const activity of day.activities) {
         const time = activity.time ? `${activity.time}  ` : '';
-        const cost = activity.cost !== undefined ? `  (${activity.cost} USD)` : '';
+        const cost = activity.cost !== undefined ? `  (${activity.cost} ${activity.currency ?? platformCurrencyCode()})` : '';
         text(`- ${time}${activity.name}${cost}`, 10, regular, 8);
         if (activity.description) text(activity.description, 9, regular, 18, rgb(0.4, 0.4, 0.45));
       }

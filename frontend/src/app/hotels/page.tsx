@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, assetUrl, errorMessage } from '@/lib/api';
+import { PLATFORM_CURRENCY } from '@/lib/constants';
 import { DESTINATIONS, defaultTravelDate } from '@/lib/destinations';
 import { cityName, formatMoney } from '@/lib/itinerary';
 import Loading from '@/components/Loading';
@@ -225,7 +226,7 @@ function HotelsContent() {
               className={`${field} mt-1`}
               type="number"
               min="0"
-              placeholder="$0"
+              placeholder={`${PLATFORM_CURRENCY} 0`}
               value={filters.minPrice}
               onChange={(e) => updateAndRun({ minPrice: e.target.value })}
             />
@@ -270,10 +271,10 @@ function HotelsContent() {
             </button>
             <button
               type="button"
-              onClick={() => updateAndRun({ maxPrice: '200', sort: 'price' }, true)}
+              onClick={() => updateAndRun({ maxPrice: '10000', sort: 'price' }, true)}
               className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
             >
-              💸 Under $200/nt
+              💸 Under EGP 10,000/nt
             </button>
             <button
               type="button"
@@ -357,7 +358,7 @@ function HotelsContent() {
                       <p className="text-[11px] text-slate-400">Starting from</p>
                       <p className="text-base font-extrabold text-blue-700 tabular-nums">
                         {hotel.cheapestRoomPrice !== undefined
-                          ? `${formatMoney(hotel.cheapestRoomPrice, 'USD')} / nt`
+                          ? `${formatMoney(hotel.cheapestRoomPrice)} / nt`
                           : 'Check dates'}
                       </p>
                     </div>
